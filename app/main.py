@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers.v1 import auth, employee
+from app.routers.v1 import auth, call_outs, employee, schedules, shifts, swaps, sites
 
 import asyncio
 
@@ -9,6 +9,11 @@ from app.services.sms_service import send_activation_sms
 app = FastAPI()
 app.include_router(auth.router, prefix="/api/v1", tags=["auth"])
 app.include_router(employee.router, prefix="/api/v1", tags=["employee"])
+app.include_router(sites.router, prefix="/api/v1", tags=["sites"])
+app.include_router(schedules.router, prefix="/api/v1", tags=["schedules"])
+app.include_router(shifts.router, prefix="/api/v1", tags=["shifts"])
+app.include_router(swaps.router, prefix="/api/v1", tags=["swaps"])
+app.include_router(call_outs.router, prefix="/api/v1", tags=["call-outs"])
 
 
 

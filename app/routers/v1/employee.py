@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 
@@ -20,10 +20,11 @@ async def create_employee_endpoint(
     employee_data: EmployeeCreate,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    # current_user: Annotated[
-    #     User,
-    #     Depends(require_role("super_admin", "manager"))
-    # ],
+    # Seuls les managers créent des employés (la réponse contient le code d'activation)
+    current_user: Annotated[
+        User,
+        Depends(require_role("super_admin", "manager"))
+    ],
 ):
     employee, activation_code = await create_employee(
         db=db,
@@ -140,7 +141,7 @@ async def update_employee_status_endpoint(
         db=db,
         employee_id=employee_id,
         new_status=employee_data.status,
-        # current_user=current_user,
+        current_user=current_user,
     )
 
     return employee
@@ -151,6 +152,16 @@ async def update_employee_status_endpoint(
 # async def delete_employee(employee_id: str):
 #     return {"message": f"Employee {employee_id} deleted successfully"}
 
-@router.post("/employees/import")
-async def import_employees():
-    return {"message": "Employees imported successfully"}
+# Import d'employés : pas encore fait. Réservé aux managers, et répond honnêtement 501
+# au lieu d'annoncer un import réussi.
+@router.post("/employees/import", status_code=status.HTTP_501_NOT_IMPLEMENTED)
+async def import_employees(
+    current_user: Annotated[
+        User,
+        Depends(require_role("super_admin", "manager"))
+    ],
+):
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Employee import is not available yet.",
+    )
