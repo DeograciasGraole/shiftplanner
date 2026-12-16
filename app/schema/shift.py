@@ -19,11 +19,23 @@ class ClockIn(BaseModel):
     adjustment: ArrivalAdjustment | None = None
 
 
+# Demande de correction de l'heure de départ (« j'ai oublié de pointer en partant »)
+class DepartureAdjustment(BaseModel):
+    requested_clock_out_at: datetime
+    reason: str = Field(min_length=3, max_length=160)
+
+
 class ClockOut(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     # Note du jour, obligatoire
     note: str = Field(min_length=1, max_length=2000)
+    adjustment: DepartureAdjustment | None = None
+
+
+class CorrectionDecision(BaseModel):
+    approve: bool
+    note: str | None = Field(default=None, max_length=300)
 
 
 class ShiftResponse(BaseModel):
@@ -41,4 +53,29 @@ class ShiftResponse(BaseModel):
     adjust_reason: str | None
     adjust_coworker: str | None
     adjust_status: str | None
+    requested_clock_out_at: datetime | None
+    out_adjust_reason: str | None
+    out_adjust_status: str | None
+    adjust_manager_note: str | None
     model_config = ConfigDict(from_attributes=True)
+
+
+# Pour le manager : le pointage, avec le nom de l'employé et de la maison
+class CorrectionResponse(ShiftResponse):
+    staff_name: str
+    site_name: str
+    scheduled_start_at: datetime | None
+    scheduled_end_at: datetime | None
+
+
+# Shift du planning commencé depuis 15 min sans clock in
+class MissedClockIn(BaseModel):
+    schedule_id: UUID
+    site_id: UUID
+    site_name: str
+    user_id: UUID
+    staff_name: str
+    shift_type: str
+    start_at: datetime
+    end_at: datetime
+    minutes_late: int

@@ -53,6 +53,13 @@ class Shift(Base):
     adjust_coworker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     adjust_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    # Demande de correction de l'heure de départ (clock out oublié)
+    requested_clock_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    out_adjust_reason: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    out_adjust_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Réponse du manager à une correction refusée
+    adjust_manager_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

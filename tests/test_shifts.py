@@ -92,3 +92,17 @@ async def test_clock_in_links_todays_scheduled_shift(client):
     sid = (await client.post("/api/v1/schedules", json=body, headers=m)).json()["id"]
     shift = (await client.post("/api/v1/shifts/clock-in", json=HOUSE, headers=e)).json()
     assert shift["schedule_id"] == sid
+
+
+async def test_cannot_clock_in_more_than_3_hours_early(client):
+    m, site, e = await setup(client)
+    local = datetime.now(UTC).astimezone(__import__("zoneinfo").ZoneInfo("America/New_York"))
+    tomorrow = local + timedelta(days=1)
+    body = {
+        "site_id": site["id"], "date": tomorrow.date().isoformat(), "shift_type": "day",
+        "start_time": tomorrow.strftime("%H:%M"), "end_time": (tomorrow + timedelta(hours=8)).strftime("%H:%M"),
+        "employee_id": "DSP-1",
+    }
+    sid = (await client.post("/api/v1/schedules", json=body, headers=m)).json()["id"]
+    res = await client.post("/api/v1/shifts/clock-in", json={"schedule_id": sid, **HOUSE}, headers=e)
+    assert res.status_code == 422 and res.json()["detail"].startswith("Clock in opens at")

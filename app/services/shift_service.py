@@ -12,7 +12,7 @@ from app.models.schedules import Schedule
 from app.models.shifts import Shift
 from app.models.sites import Site
 from app.models.user import User
-from app.schema.shift import ClockIn, ClockOut
+from app.schema.shift import ClockIn, ClockOut, CorrectionDecision, ShiftResponse
 from app.services.access import ensure_site_access
 from app.services.schedule_service import LOCAL_TZ, MAX_RANGE_DAYS
 
@@ -61,6 +61,15 @@ async def _resolve_site_and_schedule(db: AsyncSession, data: ClockIn, current_us
         schedule = await db.get(Schedule, data.schedule_id)
         if schedule is None or schedule.user_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This shift is not on your schedule.")
+        # On ne pointe pas un shift qui commence dans plus de 3 h, ni un shift fini
+        if schedule.start_at - at > SCHEDULE_WINDOW:
+            opens = (schedule.start_at - SCHEDULE_WINDOW).astimezone(LOCAL_TZ)
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Clock in opens at {opens.strftime('%I:%M %p').lstrip('0')}.",
+            )
+        if schedule.end_at <= at:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="This shift is already over.")
         site_id = schedule.site_id
     else:
         site_id = data.site_id or current_user.site_id
@@ -102,6 +111,14 @@ async def clock_in(db: AsyncSession, data: ClockIn, current_user: User) -> Shift
             requested = requested.replace(tzinfo=LOCAL_TZ)
         if abs(requested - at) > MAX_ADJUSTMENT:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The arrival time can move by one hour at most.")
+        # On corrige seulement vers plus tôt, jamais avant le début prévu du shift
+        if requested >= at:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Choose a time before now.")
+        if schedule is not None and requested < schedule.start_at:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The arrival time can't be before the start of your shift.",
+            )
         shift.requested_clock_in_at = requested
         shift.adjust_reason = data.adjustment.reason.strip()
         shift.adjust_coworker = (data.adjustment.coworker or "").strip() or None
@@ -137,14 +154,127 @@ async def clock_out(db: AsyncSession, shift_id: UUID, data: ClockOut, current_us
     site = await db.get(Site, shift.site_id)
     check_location(site, data.latitude, data.longitude)
 
+    if data.adjustment:
+        requested = data.adjustment.requested_clock_out_at
+        if requested.tzinfo is None:
+            requested = requested.replace(tzinfo=LOCAL_TZ)
+        start = shift.requested_clock_in_at if shift.adjust_status == "pending" and shift.requested_clock_in_at else shift.clock_in_at
+        if requested >= at:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Choose a time before now.")
+        if requested <= start:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The departure time must be after your arrival.")
+        shift.requested_clock_out_at = requested
+        shift.out_adjust_reason = data.adjustment.reason.strip()
+        shift.out_adjust_status = "pending"
+
     shift.clock_out_at = at
     shift.clock_out_lat, shift.clock_out_lng = data.latitude, data.longitude
-    shift.hours_worked = Decimal(str(round((at - shift.clock_in_at).total_seconds() / 3600, 2)))
     shift.note = note
     shift.status = "completed"
+    shift.hours_worked = paid_hours(shift)
     await db.commit()
     await db.refresh(shift)
     return shift
+
+
+def paid_hours(shift: Shift) -> Decimal | None:
+    """Heures payées : les heures corrigées seulement si le manager les a approuvées."""
+    if shift.clock_out_at is None:
+        return None
+    start = shift.requested_clock_in_at if shift.adjust_status == "approved" and shift.requested_clock_in_at else shift.clock_in_at
+    end = shift.requested_clock_out_at if shift.out_adjust_status == "approved" and shift.requested_clock_out_at else shift.clock_out_at
+    hours = max(0.0, (end - start).total_seconds() / 3600)
+    return Decimal(str(round(min(hours, 24.0), 2)))
+
+
+async def _correction_rows(db: AsyncSession, shifts: list[Shift]) -> list[dict]:
+    users = {u.id: u for u in (await db.execute(select(User).where(User.id.in_({s.user_id for s in shifts})))).scalars()} if shifts else {}
+    sites = {s.id: s for s in (await db.execute(select(Site).where(Site.id.in_({s.site_id for s in shifts})))).scalars()} if shifts else {}
+    sched_ids = {s.schedule_id for s in shifts if s.schedule_id}
+    scheds = {s.id: s for s in (await db.execute(select(Schedule).where(Schedule.id.in_(sched_ids)))).scalars()} if sched_ids else {}
+    rows = []
+    for s in shifts:
+        data = ShiftResponse.model_validate(s).model_dump()
+        user, site, sched = users.get(s.user_id), sites.get(s.site_id), scheds.get(s.schedule_id)
+        data.update(
+            staff_name=(user.full_name if user else "Unknown") or "Unknown",
+            site_name=site.name if site else "",
+            scheduled_start_at=sched.start_at if sched else None,
+            scheduled_end_at=sched.end_at if sched else None,
+        )
+        rows.append(data)
+    return rows
+
+
+async def pending_corrections(db: AsyncSession, current_user: User) -> list[dict]:
+    """Corrections d'heure à approuver, pour le manager."""
+    query = (
+        select(Shift)
+        .where((Shift.adjust_status == "pending") | (Shift.out_adjust_status == "pending"))
+        .where(Shift.user_id != current_user.id)
+        .order_by(Shift.clock_in_at)
+    )
+    return await _correction_rows(db, list((await db.execute(query)).scalars()))
+
+
+async def decide_correction(db: AsyncSession, shift_id: UUID, data: CorrectionDecision, current_user: User) -> Shift:
+    shift = await db.get(Shift, shift_id)
+    if shift is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shift not found.")
+    if shift.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Another manager must approve your own time.")
+    if shift.adjust_status != "pending" and shift.out_adjust_status != "pending":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="There is no time correction to answer.")
+    if not data.approve and not (data.note or "").strip():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Give a reason to refuse.")
+    decision = "approved" if data.approve else "rejected"
+    if shift.adjust_status == "pending":
+        shift.adjust_status = decision
+    if shift.out_adjust_status == "pending":
+        shift.out_adjust_status = decision
+    shift.adjust_manager_note = (data.note or "").strip() or None
+    shift.hours_worked = paid_hours(shift)
+    await db.commit()
+    await db.refresh(shift)
+    return shift
+
+
+LATE_ALERT = timedelta(minutes=15)
+
+
+async def missed_clock_ins(db: AsyncSession, current_user: User) -> list[dict]:
+    """Shifts commencés depuis 15 min ou plus, sans clock in : pour le manager."""
+    now = now_utc()
+    query = select(Schedule).where(
+        Schedule.user_id.is_not(None), Schedule.is_open.is_(False),
+        Schedule.start_at <= now - LATE_ALERT, Schedule.end_at > now,
+    )
+    schedules = list((await db.execute(query)).scalars())
+    if not schedules:
+        return []
+    user_ids = {s.user_id for s in schedules}
+    # Un pointage qui commence dans la fenêtre du shift compte comme un clock in
+    recent = list((await db.execute(
+        select(Shift).where(Shift.user_id.in_(user_ids), Shift.clock_in_at >= now - MAX_SHIFT)
+    )).scalars())
+    users = {u.id: u for u in (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars()}
+    sites = {s.id: s for s in (await db.execute(select(Site).where(Site.id.in_({s.site_id for s in schedules})))).scalars()}
+    rows = []
+    for s in sorted(schedules, key=lambda x: x.start_at):
+        clocked = any(
+            sh.user_id == s.user_id and (sh.schedule_id == s.id or s.start_at - SCHEDULE_WINDOW <= sh.clock_in_at < s.end_at)
+            for sh in recent
+        )
+        if clocked:
+            continue
+        user, site = users.get(s.user_id), sites.get(s.site_id)
+        rows.append(dict(
+            schedule_id=s.id, site_id=s.site_id, site_name=site.name if site else "",
+            user_id=s.user_id, staff_name=(user.full_name if user else s.staff_name) or s.staff_name or "Unknown",
+            shift_type=s.shift_type, start_at=s.start_at, end_at=s.end_at,
+            minutes_late=int((now - s.start_at).total_seconds() // 60),
+        ))
+    return rows
 
 
 async def my_shifts(db: AsyncSession, current_user: User, start: date, end: date) -> list[Shift]:

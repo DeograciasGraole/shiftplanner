@@ -8,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import CurrentUser, require_role
 from app.models.user import User
-from app.schema.shift import ClockIn, ClockOut, ShiftResponse
-from app.services.shift_service import active_shift, clock_in, clock_out, my_shifts, site_shifts
+from app.schema.shift import ClockIn, ClockOut, CorrectionDecision, CorrectionResponse, MissedClockIn, ShiftResponse
+from app.services.shift_service import (
+    active_shift, clock_in, clock_out, decide_correction, missed_clock_ins, my_shifts, pending_corrections, site_shifts,
+)
 
 router = APIRouter()
 Manager = Annotated[User, Depends(require_role("super_admin", "manager"))]
@@ -40,6 +42,23 @@ async def my_shifts_endpoint(
     start: Annotated[date, Query()], end: Annotated[date, Query()],
 ):
     return await my_shifts(db, current_user, start, end)
+
+
+# Corrections d'heure à approuver (arrivée ou départ), pour les managers
+@router.get("/shifts/corrections", response_model=list[CorrectionResponse])
+async def pending_corrections_endpoint(db: Db, current_user: Manager):
+    return await pending_corrections(db, current_user)
+
+
+@router.post("/shifts/{shift_id}/correction", response_model=ShiftResponse)
+async def decide_correction_endpoint(shift_id: UUID, data: CorrectionDecision, db: Db, current_user: Manager):
+    return await decide_correction(db, shift_id, data, current_user)
+
+
+# Shifts commencés depuis 15 min sans clock in, pour les managers
+@router.get("/shifts/missed", response_model=list[MissedClockIn])
+async def missed_clock_ins_endpoint(db: Db, current_user: Manager):
+    return await missed_clock_ins(db, current_user)
 
 
 # Pointages d'une période, pour les managers
