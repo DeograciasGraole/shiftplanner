@@ -27,6 +27,7 @@ class RefreshTokenRequest(BaseModel):
 
 class LogoutRequest(BaseModel):
     refresh_token: str
+    device_token: str | None = None  # téléphone à ne plus notifier
 
 
 class ForgotPasswordRequest(BaseModel):

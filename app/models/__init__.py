@@ -11,4 +11,8 @@ from app.models import (  # noqa: F401
     shifts,
     shift_swaps,
     call_outs,
+    chat,
+    devices_tokens,
+    incidentNotes,
+    incidents,
 )

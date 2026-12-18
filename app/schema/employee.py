@@ -1,6 +1,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
 
@@ -13,6 +14,8 @@ class EmployeeCreate(BaseModel):
     phone_number: str | None = Field(default=None, max_length=20)
     hourly_rate: Decimal | None = Field(default=None, ge=0)
     site_id: UUID
+    # Un manager voit toutes les maisons : ce rôle doit être choisi, jamais donné par défaut
+    role: Literal["employee", "hr", "nurse", "coordinator", "manager"] = "employee"
 
 class EmployeeUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=150)

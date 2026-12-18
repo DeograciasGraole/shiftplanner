@@ -1,7 +1,7 @@
 
 from datetime import datetime, UTC, timedelta
 
-from sqlalchemy import select, update, desc
+from sqlalchemy import delete, select, update, desc
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
@@ -11,6 +11,7 @@ from app.core.security import (generate_activated_code,hash_activated_code,verif
 from app.models.user import User
 from app.models.refresh_token import RefreshToken
 from app.models.password_reset_code import PasswordResetCode
+from app.models.devices_tokens import DeviceToken
 from app.schema.auth import TokenResponse
 import secrets
 
@@ -270,6 +271,7 @@ async def login(
 async def logout(
     db: AsyncSession,
     raw_token: str,
+    device_token: str | None = None,
 ):
     token_hash = hash_refresh_token(raw_token)
 
@@ -288,6 +290,10 @@ async def logout(
         return False
 
     stored_token.revoked_at = datetime.now(UTC)
+    if device_token:
+        await db.execute(delete(DeviceToken).where(
+            DeviceToken.token == device_token, DeviceToken.user_id == stored_token.user_id,
+        ))
 
     await db.commit()
 

@@ -9,3 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .env
+
+# Clés secrètes Firebase : jamais dans GitHub
+*firebase-key*.json
+*service-account*.json

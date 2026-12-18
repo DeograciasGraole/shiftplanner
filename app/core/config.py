@@ -12,6 +12,9 @@ class Settings(BaseSettings):
      infobip_base_url: str
      infobip_whatsapp_sender: str
 
+     # Clé de compte de service Firebase (chemin du fichier) ; vide = pas de notifications push
+     firebase_credentials: str | None = None
+
      algorithm:str="HS256"
      access_token_expires_minute:int=30
      refresh_token_expires_days: int = 7

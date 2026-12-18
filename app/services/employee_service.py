@@ -87,7 +87,7 @@ async def create_employee(
         phone_number=employee_data.phone_number,
         hourly_rate=employee_data.hourly_rate,
         site_id=employee_data.site_id,
-        role="manager",
+        role=employee_data.role,
         status="invited",
         password_hash=None,
         activation_code_hash=activation_code_hash,

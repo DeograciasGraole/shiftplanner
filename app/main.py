@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers.v1 import auth, call_outs, employee, schedules, shifts, swaps, sites
+from app.routers.v1 import auth, call_outs, chats, devices, employee, incidents, schedules, shifts, swaps, sites
 
 import asyncio
 
@@ -14,6 +14,9 @@ app.include_router(schedules.router, prefix="/api/v1", tags=["schedules"])
 app.include_router(shifts.router, prefix="/api/v1", tags=["shifts"])
 app.include_router(swaps.router, prefix="/api/v1", tags=["swaps"])
 app.include_router(call_outs.router, prefix="/api/v1", tags=["call-outs"])
+app.include_router(chats.router, prefix="/api/v1", tags=["chats"])
+app.include_router(devices.router, prefix="/api/v1", tags=["devices"])
+app.include_router(incidents.router, prefix="/api/v1", tags=["incidents"])
 
 
 

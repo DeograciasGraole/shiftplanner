@@ -201,6 +201,7 @@ async def logout_endpoint(
     await logout(
         db=db,
         raw_token=data.refresh_token,
+        device_token=data.device_token,
     )
 
     return {

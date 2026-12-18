@@ -21,6 +21,7 @@ def _test_database_url() -> str:
 
 TEST_URL = _test_database_url()
 os.environ["DATABASE_URL"] = TEST_URL  # avant d'importer l'app : le moteur prend cette adresse
+os.environ["FIREBASE_CREDENTIALS"] = ""  # jamais de vraie notification pendant les tests
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
