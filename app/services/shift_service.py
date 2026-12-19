@@ -12,7 +12,7 @@ from app.models.schedules import Schedule
 from app.models.shifts import Shift
 from app.models.sites import Site
 from app.models.user import User
-from app.schema.shift import ClockIn, ClockOut, CorrectionDecision, ShiftResponse
+from app.schema.shift import ClockIn, ClockOut, CorrectionDecision, HoursApproval, HoursApprovalResult, ShiftResponse, ShiftTimes
 from app.services.access import ensure_site_access
 from app.services.schedule_service import LOCAL_TZ, MAX_RANGE_DAYS
 
@@ -237,6 +237,65 @@ async def decide_correction(db: AsyncSession, shift_id: UUID, data: CorrectionDe
     await db.commit()
     await db.refresh(shift)
     return shift
+
+
+def _local(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=LOCAL_TZ)
+
+
+async def set_shift_times(db: AsyncSession, shift_id: UUID, data: ShiftTimes, current_user: User) -> Shift:
+    """Corrige un pointage, ou termine le shift d'un employé qui a oublié son clock out.
+    Les heures pointées au départ restent enregistrées ; les nouvelles sont celles qui sont payées."""
+    shift = await db.get(Shift, shift_id)
+    if shift is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shift not found.")
+    if shift.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Another manager must change your own hours.")
+    start = shift.requested_clock_in_at if shift.adjust_status == "approved" and shift.requested_clock_in_at else shift.clock_in_at
+    end = shift.requested_clock_out_at if shift.out_adjust_status == "approved" and shift.requested_clock_out_at else shift.clock_out_at
+    if data.clock_in_at:
+        start = _local(data.clock_in_at)
+    if data.clock_out_at:
+        end = _local(data.clock_out_at)
+    if max(start, end or start) > now_utc():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Choose a time before now.")
+    if end is not None:
+        if end <= start:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The departure time must be after the arrival.")
+        if end - start > MAX_SHIFT:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="A shift can't be longer than 24 hours.")
+
+    reason = data.reason.strip()
+    if data.clock_in_at:
+        shift.requested_clock_in_at, shift.adjust_status, shift.adjust_reason = start, "approved", reason
+    if data.clock_out_at:
+        shift.out_adjust_status, shift.out_adjust_reason = "approved", reason
+        if shift.clock_out_at is None:
+            # Parti avant l'heure pointée à l'arrivée : l'arrivée corrigée devient la seule valable
+            if end <= shift.clock_in_at:
+                shift.clock_in_at = start
+            shift.clock_out_at, shift.status = end, "completed"
+        else:
+            shift.requested_clock_out_at = end
+    shift.adjust_manager_note = f"Hours set by {current_user.full_name}"[:300]
+    shift.hours_worked = paid_hours(shift)
+    await db.commit()
+    await db.refresh(shift)
+    return shift
+
+
+async def decide_hours(db: AsyncSession, data: HoursApproval, current_user: User) -> HoursApprovalResult:
+    """Approuve ou refuse des heures. Des heures refusées ne sont pas payées."""
+    shifts = list((await db.execute(select(Shift).where(Shift.id.in_(data.shift_ids)))).scalars())
+    updated = 0
+    for shift in shifts:
+        waiting = "pending" in (shift.adjust_status, shift.out_adjust_status)
+        if shift.status != "completed" or shift.user_id == current_user.id or (data.approve and waiting):
+            continue
+        shift.approval_status = "approved" if data.approve else "rejected"
+        updated += 1
+    await db.commit()
+    return HoursApprovalResult(updated=updated, skipped=len(set(data.shift_ids)) - updated)
 
 
 LATE_ALERT = timedelta(minutes=15)

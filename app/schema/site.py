@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 # Données reçues pour créer une maison
@@ -35,19 +36,35 @@ class SiteResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Tags = Annotated[list[Tag], Field(max_length=30)]
+
+
+# Ce que l'équipe de la maison doit savoir sur un individu
+class ResidentDetails(BaseModel):
+    date_of_birth: date | None = None
+    allergies: Tags = []
+    dietary: Tags = []
+    behaviors: Tags = []
+    likes: Tags = []
+    medical_notes: str | None = Field(default=None, max_length=3000)
+    important_notes: str | None = Field(default=None, max_length=3000)
+
+
 # Individus d'une maison
-class ResidentCreate(BaseModel):
+class ResidentCreate(ResidentDetails):
     full_name: str = Field(min_length=2, max_length=150)
     initials: str | None = Field(default=None, min_length=1, max_length=10)
 
 
-class ResidentUpdate(BaseModel):
+class ResidentUpdate(ResidentDetails):
     full_name: str | None = Field(default=None, min_length=2, max_length=150)
     initials: str | None = Field(default=None, min_length=1, max_length=10)
+    site_id: UUID | None = None
     active: bool | None = None
 
 
-class ResidentResponse(BaseModel):
+class ResidentResponse(ResidentDetails):
     id: UUID
     site_id: UUID
     full_name: str

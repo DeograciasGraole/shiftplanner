@@ -4,15 +4,20 @@ from datetime import datetime,timedelta,UTC
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 
 from app.models.user import User
 
-from app.schema.employee import EmployeeCreate
+from app.schema.employee import EmployeeCreate, EmployeeUpdate
 from app.core.security import (
     generate_activated_code,
     hash_activated_code,
 )
+
+
+# Comptes gérés par un manager ; les comptes manager et super admin ne se modifient pas ici
+STAFF_ROLES = ("employee", "hr", "nurse", "coordinator")
 
 
 async def create_employee(
@@ -112,7 +117,7 @@ async def get_all_employees(
     db: AsyncSession,
     current_user: User,
 ):
-    query = select(User).where(User.role == "employee")
+    query = select(User).where(User.role.in_(STAFF_ROLES))
 
     # A manager can only see employees from their own site
     # if current_user.role == "manager":
@@ -132,11 +137,8 @@ async def get_employee_by_employee_id(
 ):
     query = select(User).where(
         User.employee_id == employee_id,
-        User.role == "employee",
+        User.role.in_(STAFF_ROLES),
     )
-
-    if current_user.role == "manager":
-        query = query.where(User.site_id == current_user.site_id)
 
     result = await db.execute(query)
 
@@ -159,7 +161,7 @@ async def update_employee(
     # 1. Find the employee
     query = select(User).where(
         User.employee_id == employee_id,
-        User.role == "employee",
+        User.role.in_(STAFF_ROLES),
     )
 
     # 2. Restrict managers to their own site
@@ -178,13 +180,22 @@ async def update_employee(
 
     # 4. Get only the fields sent by the client
     update_data = employee_data.model_dump(exclude_unset=True)
+    if update_data.get("full_name", "") is None:
+        del update_data["full_name"]  # le nom ne peut pas être vide
 
     # 5. Update the employee fields
     for field, value in update_data.items():
         setattr(employee, field, value)
 
     # 6. Save changes to database
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This email or phone number is already used.",
+        )
     await db.refresh(employee)
 
     return employee
@@ -197,7 +208,7 @@ async def regenerate_activation_code(
     # Find the employee
     query = select(User).where(
         User.employee_id == employee_id,
-        User.role == "employee",
+        User.role.in_(STAFF_ROLES),
     )
 
     # Managers can only manage employees from their own site
@@ -245,7 +256,7 @@ async def set_employee_status(
     # Find the employee
     query = select(User).where(
         User.employee_id == employee_id,
-        User.role == "employee",
+        User.role.in_(STAFF_ROLES),
     )
 
     # if current_user.role == "manager":

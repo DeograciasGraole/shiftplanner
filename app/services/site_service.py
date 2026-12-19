@@ -77,6 +77,7 @@ async def list_residents(db: AsyncSession, site_id: UUID, current_user: User, in
 async def create_resident(db: AsyncSession, site_id: UUID, data: ResidentCreate) -> Resident:
     await get_site_or_404(db, site_id)
     resident = Resident(
+        **data.model_dump(exclude={"full_name", "initials"}),
         site_id=site_id,
         full_name=data.full_name.strip(),
         initials=(data.initials or _initials(data.full_name)).upper(),
@@ -94,6 +95,8 @@ async def update_resident(db: AsyncSession, resident_id: UUID, data: ResidentUpd
     changes = data.model_dump(exclude_unset=True)
     if "initials" in changes and changes["initials"]:
         changes["initials"] = changes["initials"].upper()
+    if changes.get("site_id"):
+        await get_site_or_404(db, changes["site_id"])
     for key, value in changes.items():
         setattr(resident, key, value)
     await db.commit()

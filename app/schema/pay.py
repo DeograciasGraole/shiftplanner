@@ -55,3 +55,27 @@ class PayPeriodResponse(BaseModel):
     weeks: list[PayWeek]
     shifts: list[PayShift]
     pay: PayEstimate | None
+
+
+# Une ligne du tableau des heures de l'équipe, pour les managers
+class TeamPayRow(BaseModel):
+    employee_id: str | None
+    full_name: str
+    role: str
+    shifts: int
+    in_progress: bool
+    corrections_pending: int
+    regular: Decimal
+    overtime: Decimal
+    total: Decimal
+    # None : pas encore de taux, ou le taux d'un autre manager
+    hourly_rate: Decimal | None
+    gross: Decimal | None
+
+
+class TeamPayResponse(BaseModel):
+    start: date
+    end: date
+    pay_date: date
+    is_current: bool
+    rows: list[TeamPayRow]

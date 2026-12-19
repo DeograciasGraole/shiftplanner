@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shifty — Admin</title>
+<link rel="icon" href="icon.svg"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
+<link rel="stylesheet" href="style.css"/>
+<script src="js/theme.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer crossorigin="anonymous" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginWrap" class="login-wrap">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="login-logo-icon" style="font-weight:800;color:#fff">S</div>
+      <div class="login-title">Shifty Admin</div>
+      <div class="login-sub">Benchmark Human Services</div>
+    </div>
+    <div class="form-group"><label class="form-label">Employee ID or email</label>
+      <input type="text" id="lEmail" class="form-input" autocomplete="username"/>
+    </div>
+    <div class="form-group"><label class="form-label">Password</label>
+      <input type="password" id="lPass" class="form-input" autocomplete="current-password" placeholder="••••••••"/>
+    </div>
+    <button class="login-btn" data-click="doLogin()">Sign In →</button>
+    <div id="lErr" class="login-err">Invalid credentials. Please try again.</div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appWrap" class="shell" style="display:none">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon" style="font-weight:800;color:#fff">S</div>
+      <div><div class="logo-text">Shifty</div><div class="logo-sub">Admin Dashboard</div></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-section">Menu</div>
+      <button class="nav-item active" data-click="nav('dashboard',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        Dashboard
+        <span class="nav-badge" id="activeBadge">0</span>
+      </button>
+      <button class="nav-item" data-click="nav('calendar',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><rect x="7" y="13" width="4" height="4" rx="1"/></svg>
+        Calendar
+      </button>
+      <button class="nav-item" data-click="nav('approvals',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Approvals
+        <span class="nav-badge" id="apprBadge" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-click="nav('incidents',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        Incidents
+        <span class="nav-badge rose" id="incBadge" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-click="nav('messages',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Messages
+        <span class="nav-badge" id="msgBadge" style="display:none">0</span>
+      </button>
+      <div class="nav-section">Management</div>
+      <button class="nav-item" data-click="nav('employees',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        Employees
+        <span class="nav-badge" id="empBadge" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-click="nav('individuals',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Individuals
+      </button>
+      <button class="nav-item" data-click="nav('shifts',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Timesheets
+      </button>
+      <button class="nav-item" data-click="nav('schedules',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Schedules
+      </button>
+      <button class="nav-item" data-click="nav('sites',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Sites
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-user">
+        <div class="sidebar-av" id="sideAv">?</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="sideName">Loading…</div>
+          <div style="font-size:11px;color:var(--text3)">Administrator</div>
+        </div>
+        <div style="cursor:pointer;color:var(--text3);font-size:12px" data-click="doLogout()">↩</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input placeholder="Search…" id="globalSearch" data-input="onSearch(this.value)"/>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="icon-btn" title="Turn on alerts for new requests" data-click="enableAlerts()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <div class="notif-dot" id="notifDot" style="display:none"></div>
+        </div>
+        <div class="icon-btn theme-btn" id="themeBtn" title="Light / dark mode" data-click="toggleTheme()">☀</div>
+        <div class="icon-btn" title="Refresh" data-click="refreshCurrent()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </div>
+        <div class="user-pill">
+          <div class="user-pill-av" id="topAv">?</div>
+          <div class="user-pill-name" id="topName">Admin</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-body">
+
+      <!-- ── DASHBOARD ── -->
+      <div id="page-dashboard" class="page active">
+        <div class="page-hd">
+          <div>
+            <div class="page-title">Dashboard</div>
+            <div class="page-sub breadcrumb">Home / <span>Dashboard</span></div>
+          </div>
+          <div style="font-size:12px;color:var(--text3)" id="dashDate"></div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-tile clickable" data-click="openDetailModal('active')">
+            <div class="stat-icon-wrap teal">🟢</div>
+            <div class="stat-info">
+              <div class="stat-label">Active Shifts Now</div>
+              <div class="stat-val" id="s-active">—</div>
+              <div class="stat-change up" id="s-active-sub">employees clocked in</div>
+            </div>
+            <div class="tile-arrow">›</div>
+          </div>
+          <div class="stat-tile clickable" data-click="openDetailModal('completed')">
+            <div class="stat-icon-wrap blue">✅</div>
+            <div class="stat-info">
+              <div class="stat-label">Completed Today</div>
+              <div class="stat-val" id="s-done">—</div>
+              <div class="stat-change neutral" id="s-hours">— hrs total</div>
+            </div>
+            <div class="tile-arrow">›</div>
+          </div>
+          <div class="stat-tile clickable" data-click="openDetailModal('individuals')">
+            <div class="stat-icon-wrap orange">🏠</div>
+            <div class="stat-info">
+              <div class="stat-label">Active Individuals</div>
+              <div class="stat-val" id="s-res">—</div>
+              <div class="stat-change neutral">across all sites</div>
+            </div>
+            <div class="tile-arrow">›</div>
+          </div>
+          <div class="stat-tile clickable" data-click="openDetailModal('pending')">
+            <div class="stat-icon-wrap rose">⚠️</div>
+            <div class="stat-info">
+              <div class="stat-label">Pending Approvals</div>
+              <div class="stat-val" id="s-pend">—</div>
+              <div class="stat-change down" id="s-pend-sub">shifts awaiting review</div>
+            </div>
+            <div class="tile-arrow">›</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="card-hd">
+              <div>
+                <div class="card-title">Hours Worked</div>
+                <div class="card-sub" id="hoursSub">Last 7 days — all staff</div>
+              </div>
+              <div class="chart-tabs">
+                <button class="chart-tab active" data-click="chartDays(7,this)">7D</button>
+                <button class="chart-tab" data-click="chartDays(30,this)">30D</button>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="hoursChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-hd"><div><div class="card-title">Shift Breakdown</div><div class="card-sub">By type this week</div></div></div>
+            <div class="chart-wrap" style="height:180px"><canvas id="donutChart"></canvas></div>
+            <div class="donut-legend" id="donutLegend"></div>
+          </div>
+        </div>
+
+        <div class="grid-eq">
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">Currently Clocked In</div>
+              <span class="badge badge-green" id="activeCount">0 active</span>
+            </div>
+            <div id="activeList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+          </div>
+          <div class="card">
+            <div class="card-hd"><div class="card-title">Recent Activity</div></div>
+            <div id="activityList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── APPROVALS ── -->
+      <div id="page-approvals" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Approvals</div><div class="page-sub" id="apprSub">Hours and open-shift claims waiting for you</div></div>
+          <button class="btn btn-green" id="approveAllBtn" data-click="approveAll()" disabled>✓ Approve all</button>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-simple"><div class="k">Hours to review</div><div class="v" style="color:var(--accent)" id="ap-hours">—</div><div class="n" id="ap-hours-n">—</div></div>
+          <div class="stat-simple"><div class="k">Overtime this week</div><div class="v" style="color:var(--orange)" id="ap-ot">—</div><div class="n" id="ap-ot-n">—</div></div>
+          <div class="stat-simple"><div class="k">Open-shift claims</div><div class="v" style="color:var(--magenta)" id="ap-claims">—</div><div class="n">waiting for you</div></div>
+          <div class="stat-simple"><div class="k">Approved this week</div><div class="v" style="color:var(--green)" id="ap-today">—</div><div class="n">timesheets</div></div>
+        </div>
+        <div class="appr-cols">
+          <div class="card flush">
+            <div class="card-hd">
+              <div><div class="card-title">Timesheets</div><div class="card-sub">Clock-ins waiting for approval</div></div>
+              <span class="badge badge-orange" id="ap-pending-badge">0 pending</span>
+            </div>
+            <div id="apprBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+            <div class="card-foot">Approved hours go straight to each staff's weekly report and paycheck.</div>
+          </div>
+          <div>
+            <div class="sect-hd">
+              <div><div class="card-title">Open-shift claims</div><div class="card-sub">Staff asking to pick up a shift</div></div>
+              <span class="nav-badge" style="margin:0" id="ap-claims-badge">0</span>
+            </div>
+            <div id="claimsBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+          </div>
+        </div>
+        <div class="req-cols">
+          <div>
+            <div class="sect-hd"><div><div class="card-title">Shift swaps</div><div class="card-sub">Both coworkers agreed — you have the last word</div></div><span class="nav-badge" style="margin:0;color:var(--blue);background:rgba(79,195,247,.16)" id="cnt-swap">0</span></div>
+            <div id="reqSwaps"></div>
+          </div>
+          <div>
+            <div class="sect-hd"><div><div class="card-title">Time corrections</div><div class="card-sub">Staff who forgot to clock in or out on time</div></div><span class="nav-badge" style="margin:0;color:var(--green);background:rgba(0,230,118,.16)" id="cnt-fix">0</span></div>
+            <div id="reqFix"></div>
+          </div>
+          <div>
+            <div class="sect-hd"><div><div class="card-title">Call outs</div><div class="card-sub">Open the shift or give it to someone</div></div><span class="nav-badge rose" style="margin:0" id="cnt-callout">0</span></div>
+            <div id="reqCallouts"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── INCIDENTS ── -->
+      <div id="page-incidents" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Incidents</div><div class="page-sub">Reports sent from the app by DSP staff</div></div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <div class="pill-row" id="incFilters"></div>
+            <select class="form-select" style="width:170px" id="incSite" data-change="renderIncidents()"><option value="">All houses</option></select>
+          </div>
+        </div>
+        <div class="inc-cols">
+          <div class="card inc-list" id="incList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+          <div class="card inc-detail" id="incDetail"><div class="empty"><div class="empty-text">Select an incident</div></div></div>
+        </div>
+      </div>
+
+      <!-- ── MESSAGES (mêmes conversations que l'app) ── -->
+      <div id="page-messages" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Messages</div><div class="page-sub">House groups, clinical team and announcements — the same conversations as the app</div></div>
+        </div>
+        <div class="msg-cols">
+          <div class="card msg-spaces" id="msgSpaces"></div>
+          <div class="card msg-chat" id="msgMain"><div class="empty"><div class="empty-text">Pick a conversation</div></div></div>
+        </div>
+      </div>
+
+      <!-- ── CALENDAR ── -->
+      <div id="page-calendar" class="page">
+        <div class="page-hd" style="flex-wrap:wrap;gap:12px">
+          <div><div class="page-title">Calendar</div><div class="page-sub">Everyone's shifts, house by house — click a shift to edit it, drag it to move it</div></div>
+          <div class="cal-bar">
+            <input class="form-input" id="calFind" placeholder="Find staff…" style="width:140px" data-input="renderCalendar()"/>
+            <select class="form-select" id="calSite" style="width:150px" data-change="renderCalendar()"><option value="">All houses</option></select>
+            <div class="cal-week">
+              <button class="btn btn-ghost btn-sm" data-click="calMove(-7)" title="Previous week">‹</button>
+              <button class="btn btn-ghost btn-sm" data-click="calMove(0)">Today</button>
+              <span class="lbl" id="calLabel"></span>
+              <button class="btn btn-ghost btn-sm" data-click="calMove(7)" title="Next week">›</button>
+            </div>
+            <button class="btn btn-ghost" data-click="openShift()">+ Add shift</button>
+            <button class="btn btn-primary" data-click="pickFile()">⤒ Import Excel</button>
+            <input type="file" id="xlsxFile" accept=".xlsx" style="display:none" data-change="readScheduleFile(this)"/>
+          </div>
+        </div>
+        <div id="calBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+      </div>
+
+      <!-- ── EMPLOYEES ── -->
+      <div id="page-employees" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Employees</div><div class="page-sub">Accounts, houses and hourly rates — the name must match the Excel schedule so people see their shifts in the app</div></div>
+          <button class="btn btn-primary" data-click="openEmployee()">+ Add Employee</button>
+        </div>
+        <div class="card">
+          <div id="empBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+        </div>
+      </div>
+
+      <!-- ── INDIVIDUALS ── -->
+      <div id="page-individuals" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Individuals</div><div class="page-sub breadcrumb">Management / <span>Individuals</span></div></div>
+          <button class="btn btn-primary" data-click="openResident()">+ Add Individual</button>
+        </div>
+        <div class="card">
+          <div id="resBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+        </div>
+      </div>
+
+      <!-- ── SHIFTS ── -->
+      <div id="page-shifts" class="page">
+        <div class="page-hd" style="flex-wrap:wrap;gap:12px">
+          <div><div class="page-title">Timesheets</div><div class="page-sub">Clock-ins, clock-outs and daily notes — <span id="tsIssues"></span></div></div>
+          <div class="cal-bar">
+            <input class="form-input" id="tsFind" placeholder="Find staff…" style="width:140px" data-input="renderTimesheets2()"/>
+            <select class="form-select" id="tsSite" style="width:160px" data-change="renderTimesheets2()"><option value="">All houses</option></select>
+            <select class="form-select" id="tsOnly" style="width:150px" data-change="renderTimesheets2()"><option value="">Everything</option><option value="issues">Needs attention</option><option value="notes">With a note</option></select>
+            <div class="cal-week">
+              <button class="btn btn-ghost btn-sm" data-click="tsMove(-7)" title="Previous week">‹</button>
+              <button class="btn btn-ghost btn-sm" data-click="tsMove(0)">This week</button>
+              <span class="lbl" id="tsLabel"></span>
+              <button class="btn btn-ghost btn-sm" data-click="tsMove(7)" title="Next week">›</button>
+            </div>
+            <button class="btn btn-ghost" data-click="exportTimesheets()">⤓ Timesheets CSV</button>
+            <button class="btn btn-primary" data-click="exportPaylocity()" title="Approved hours per employee, regular and overtime">⤓ Paylocity</button>
+          </div>
+        </div>
+        <div class="card flush">
+          <div id="tsBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+        </div>
+      </div>
+
+      <!-- ── SCHEDULES ── -->
+      <div id="page-schedules" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Schedules</div><div class="page-sub">The next 60 shifts — click one to change it</div></div>
+          <button class="btn btn-primary" data-click="openShift()">+ Assign Shift</button>
+        </div>
+        <div class="card">
+          <div id="schedBody"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+        </div>
+      </div>
+
+      <!-- ── SITES ── -->
+      <div id="page-sites" class="page">
+        <div class="page-hd">
+          <div><div class="page-title">Sites</div><div class="page-sub" id="siteCount">Loading houses…</div></div>
+          <button class="btn btn-ghost" data-click="loadSites()">↻ Refresh</button>
+        </div>
+        <div class="map-wrap">
+          <div id="siteMap"></div>
+          <div class="map-list">
+            <input class="form-input" id="siteFind" placeholder="Find a house or a town…" data-input="renderHouseList()"/>
+            <div id="siteList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+          </div>
+          <div class="map-detail" id="siteDetail" hidden></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<!-- Add Employee -->
+<div class="modal-overlay" id="m-emp">
+  <div class="modal">
+    <div class="modal-hd"><div class="modal-title">Add Employee</div><button class="modal-close" data-click="closeModal('emp')">✕</button></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">First Name</label><input class="form-input" id="e-fn" placeholder="John"/></div>
+      <div class="form-group"><label class="form-label">Last Name</label><input class="form-input" id="e-ln" placeholder="Doe"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Employee ID (used to sign in)</label><input class="form-input" id="e-id" maxlength="50" autocomplete="off" placeholder="DSP-1234"/></div>
+      <div class="form-group"><label class="form-label">Email (optional)</label><input class="form-input" id="e-email" type="email" placeholder="john@email.com"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Role</label>
+        <select class="form-select" id="e-role"><option value="employee">DSP</option><option value="nurse">Nurse</option><option value="hr">HR</option><option value="coordinator">Coordinator</option><option value="manager">Manager</option></select>
+      </div>
+      <div class="form-group"><label class="form-label">Primary Site</label>
+        <select class="form-select" id="e-site"><option value="">Select…</option></select>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-ghost" data-click="closeModal('emp')">Cancel</button><button class="btn btn-primary" data-click="saveEmployee(this)">Add Employee</button></div>
+  </div>
+</div>
+
+<!-- Add Individual -->
+<div class="modal-overlay" id="m-res">
+  <div class="modal">
+    <div class="modal-hd"><div class="modal-title" id="resTitle">Add Individual</div><button class="modal-close" data-click="closeModal('res')">✕</button></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" id="r-name" placeholder="Jane Smith"/></div>
+      <div class="form-group"><label class="form-label">Date of Birth</label><input class="form-input" id="r-dob" type="date"/></div>
+    </div>
+    <div class="form-group"><label class="form-label">Site</label><select class="form-select" id="r-site"><option value="">Select…</option></select></div>
+    <div class="form-group"><label class="form-label">Allergies</label>
+      <div class="tag-add-row"><input class="form-input" id="r-al-in" placeholder="e.g. Peanuts"/><button class="btn btn-ghost btn-sm" data-click="addTag('r-al','r-al-in')">Add</button></div>
+      <div class="tag-row" id="r-al"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Dietary Restrictions</label>
+      <div class="tag-add-row"><input class="form-input" id="r-di-in" placeholder="e.g. No pork"/><button class="btn btn-ghost btn-sm" data-click="addTag('r-di','r-di-in')">Add</button></div>
+      <div class="tag-row" id="r-di"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Behaviors</label>
+      <div class="tag-add-row"><input class="form-input" id="r-bh-in" placeholder="e.g. Agitation before meals"/><button class="btn btn-ghost btn-sm" data-click="addTag('r-bh','r-bh-in')">Add</button></div>
+      <div class="tag-row" id="r-bh"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Likes</label>
+      <div class="tag-add-row"><input class="form-input" id="r-lk-in" placeholder="e.g. Music, Walks"/><button class="btn btn-ghost btn-sm" data-click="addTag('r-lk','r-lk-in')">Add</button></div>
+      <div class="tag-row" id="r-lk"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Medical Notes</label><textarea class="form-textarea" id="r-med" placeholder="Medications, conditions…"></textarea></div>
+    <div class="form-group"><label class="form-label">Important Notes</label><textarea class="form-textarea" id="r-imp" placeholder="Key info for staff…"></textarea></div>
+    <div class="modal-foot"><button class="btn btn-ghost" data-click="closeModal('res')">Cancel</button><button class="btn btn-primary" id="resSave" data-click="saveResident(this)">Add Individual</button></div>
+  </div>
+</div>
+
+<!-- Shift (calendar) -->
+<div class="modal-overlay" id="m-shift">
+  <div class="modal">
+    <div class="modal-hd"><div class="modal-title" id="shiftTitle">Shift</div><button class="modal-close" data-click="closeModal('shift')">✕</button></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">House</label><select class="form-select" id="sh-site"></select></div>
+      <div class="form-group"><label class="form-label">Date</label><input class="form-input" id="sh-date" type="date"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Shift</label>
+        <select class="form-select" id="sh-type"><option value="day">Day · 7:00 AM – 3:00 PM</option><option value="evening">Evening · 3:00 PM – 11:00 PM</option><option value="overnight">Overnight · 11:00 PM – 7:00 AM</option><option value="float">Float</option><option value="shadow">Shadow</option></select>
+      </div>
+      <div class="form-group"><label class="form-label">Individual / role</label><input class="form-input" id="sh-ind" maxlength="20" placeholder="e.g. JS, Float"/></div>
+    </div>
+    <div class="form-group"><label class="form-label">Staff</label><input class="form-input" id="sh-staff" list="staffNames" maxlength="150" placeholder="Name"/><datalist id="staffNames"></datalist></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text2);cursor:pointer"><input type="checkbox" id="sh-open" data-change="toggleOpen(this)"/> Open shift — nobody assigned yet</label>
+    <div class="form-group" style="margin-top:14px"><label class="form-label">Note</label><textarea class="form-textarea" id="sh-note" maxlength="500" placeholder="e.g. Meena switches with Neshon on 8/23" style="min-height:60px"></textarea></div>
+    <div class="who-sub" id="sh-claim" style="margin-top:10px;color:var(--accent)"></div>
+    <div id="sh-history"></div>
+    <div class="modal-foot"><button class="btn btn-ghost" id="sh-del" style="margin-right:auto;color:var(--rose)" data-click="deleteShift(this)">Delete</button><button class="btn btn-ghost" data-click="closeModal('shift')">Cancel</button><button class="btn btn-primary" data-click="saveShift(this)">Save</button></div>
+  </div>
+</div>
+
+<!-- Timesheet (correction par le manager) -->
+<div class="modal-overlay" id="m-ts">
+  <div class="modal">
+    <div class="modal-hd"><div class="modal-title" id="tsTitle">Timesheet</div><button class="modal-close" data-click="closeModal('ts')">✕</button></div>
+    <div id="ts-adjust"></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Clock in</label><input class="form-input" type="datetime-local" id="ts-in" data-input="tsPreview()"/></div>
+      <div class="form-group"><label class="form-label">Clock out</label><input class="form-input" type="datetime-local" id="ts-out" data-input="tsPreview()"/></div>
+    </div>
+    <div class="who-sub" id="ts-hours" style="margin:-4px 0 12px;font-weight:600"></div>
+    <div class="form-group"><label class="form-label">Reason for the change</label><input class="form-input" id="ts-why" maxlength="160" placeholder="e.g. Forgot to clock out"/></div>
+    <div class="form-group"><label class="form-label">Daily note</label><div class="back-note" id="ts-note"></div></div>
+    <div id="ts-history"></div>
+    <div class="modal-foot"><button class="btn btn-ghost" data-click="closeModal('ts')">Cancel</button><button class="btn btn-primary" id="ts-save" data-click="saveTimesheet(this)">Save</button></div>
+  </div>
+</div>
+
+<!-- Import Excel (calendar) -->
+<div class="modal-overlay" id="m-import">
+  <div class="modal" style="max-width:660px">
+    <div class="modal-hd"><div class="modal-title">Import schedule from Excel</div><button class="modal-close" data-click="closeModal('import')">✕</button></div>
+    <div id="impBody"></div>
+    <div class="modal-foot"><button class="btn btn-ghost" data-click="closeModal('import')">Cancel</button><button class="btn btn-primary" id="impGo" data-click="runImport(this)" disabled>Replace and import</button></div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="detail-modal-overlay" id="detailOverlay">
+  <div class="detail-modal">
+    <div class="detail-modal-hd">
+      <div class="detail-modal-title" id="detailTitle">Details</div>
+      <button class="detail-modal-close" data-click="closeDetailModal()">✕</button>
+    </div>
+    <div class="detail-modal-body" id="detailBody">
+      <div class="loading"><div class="spinner"></div>Loading…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Petite question (raison, montant, choix) -->
+<div class="modal-overlay" id="m-ask">
+  <form class="modal" id="askForm" style="max-width:420px">
+    <div class="modal-hd"><div class="modal-title" id="askTitle"></div><button type="button" class="modal-close" data-click="closeModal('ask')">✕</button></div>
+    <div class="who-sub" id="askText" style="margin-bottom:14px"></div>
+    <div class="form-group" id="askField"></div>
+    <div class="modal-foot"><button type="button" class="btn btn-ghost" data-click="closeModal('ask')">Cancel</button><button class="btn btn-primary" id="askGo"></button></div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+</body>
+</html>

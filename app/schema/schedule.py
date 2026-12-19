@@ -3,6 +3,8 @@ from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+# Dans ScheduleUpdate, le champ « date » cacherait le type du même nom
+Day = date
 ShiftType = Literal["day", "evening", "overnight", "float", "shadow"]
 
 
@@ -19,6 +21,8 @@ class ScheduleCreate(BaseModel):
     individual: str | None = Field(default=None, max_length=20)
     note: str | None = Field(default=None, max_length=500)
     is_open: bool = False
+    # Vrai quand le manager confirme deux shifts en même temps pour la même personne
+    allow_overlap: bool = False
 
     @model_validator(mode="after")
     def open_or_staffed(self):
@@ -28,6 +32,9 @@ class ScheduleCreate(BaseModel):
 
 
 class ScheduleUpdate(BaseModel):
+    # Déplacer le shift : autre jour ou autre maison
+    site_id: UUID | None = None
+    date: Day | None = None
     shift_type: ShiftType | None = None
     start_time: time | None = None
     end_time: time | None = None
@@ -36,6 +43,28 @@ class ScheduleUpdate(BaseModel):
     individual: str | None = Field(default=None, max_length=20)
     note: str | None = Field(default=None, max_length=500)
     is_open: bool | None = None
+    allow_overlap: bool = False
+
+
+# Copier une semaine (lundi → dimanche) vers une autre, pour une maison ou toutes
+class WeekCopy(BaseModel):
+    from_monday: date
+    to_monday: date
+    site_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def mondays(self):
+        if self.from_monday.weekday() or self.to_monday.weekday():
+            raise ValueError("Weeks start on a Monday.")
+        if self.from_monday == self.to_monday:
+            raise ValueError("Choose another week.")
+        return self
+
+
+class WeekCopyResult(BaseModel):
+    copied: int
+    # Maisons déjà remplies cette semaine-là : rien n'y est ajouté
+    skipped_sites: list[str]
 
 
 class ClaimDecision(BaseModel):
@@ -77,11 +106,16 @@ class ImportSheetResult(BaseModel):
     shifts: int
     linked_to_accounts: int
     replaced: int
+    # Parmi les shifts remplacés : ceux modifiés dans Shifty depuis l'import (échange, open shift pris…)
+    changed_in_app: int = 0
+    open_shifts: int = 0
+    names_without_account: list[str] = []
     date_from: date | None
     date_to: date | None
 
 
 class ImportResult(BaseModel):
     imported: int
+    preview: bool = False
     sheets: list[ImportSheetResult]
     warnings: list[str]

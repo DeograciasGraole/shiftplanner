@@ -20,6 +20,10 @@ async def test_manager_creates_sites_and_residents(client):
     res = await client.post(f"/api/v1/sites/{site['id']}/residents", json={"full_name": "Chris Doe"}, headers=h)
     assert res.status_code == 201 and res.json()["initials"] == "CD"
     rid = res.json()["id"]
+    details = {"date_of_birth": "1990-05-01", "allergies": ["Peanuts"], "medical_notes": "Takes meds at 8 AM"}
+    assert (await client.patch(f"/api/v1/residents/{rid}", json=details, headers=h)).status_code == 200
+    [chris] = (await client.get(f"/api/v1/sites/{site['id']}/residents", headers=h)).json()
+    assert details.items() <= chris.items() and chris["likes"] == []
     res = await client.patch(f"/api/v1/residents/{rid}", json={"active": False}, headers=h)
     assert res.json()["active"] is False
     assert (await client.get(f"/api/v1/sites/{site['id']}/residents", headers=h)).json() == []

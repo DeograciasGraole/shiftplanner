@@ -3,14 +3,15 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.schedule_history import ScheduleHistory
 from app.models.schedules import Schedule
 from app.models.sites import Site
 from app.models.user import User
-from app.schema.schedule import ClaimDecision, ImportResult, ImportSheetResult, ScheduleCreate, ScheduleUpdate
+from app.models.userSites import UserSite
+from app.schema.schedule import ClaimDecision, ImportResult, ImportSheetResult, ScheduleCreate, ScheduleUpdate, WeekCopy, WeekCopyResult
 from app.services.access import ensure_site_access, is_manager, site_ids_for
 from app.services.schedule_import import parse_schedule_workbook
 
@@ -64,9 +65,13 @@ async def _employee_or_404(db: AsyncSession, employee_id: str) -> User:
     return user
 
 
-async def list_schedules(db: AsyncSession, current_user: User, start: date, end: date, site_id: UUID | None = None) -> list[Schedule]:
+async def list_schedules(
+    db: AsyncSession, current_user: User, start: date, end: date, site_id: UUID | None = None, pending_claims: bool = False,
+) -> list[Schedule]:
     _check_range(start, end)
     query = select(Schedule).where(and_(Schedule.date >= start, Schedule.date <= end))
+    if pending_claims:
+        query = query.where(Schedule.claim_status == "pending")
     if site_id:
         await ensure_site_access(db, current_user, site_id)
         query = query.where(Schedule.site_id == site_id)
@@ -90,11 +95,29 @@ async def my_schedules(db: AsyncSession, current_user: User, start: date, end: d
     return list((await db.execute(query)).scalars())
 
 
+async def _refuse_overlap(db: AsyncSession, user_id: UUID | None, start_at: datetime, end_at: datetime, ignore: UUID | None = None) -> None:
+    """Prévient quand la personne travaille déjà à ces heures, dans n'importe quelle maison."""
+    if user_id is None:
+        return
+    query = select(Schedule, Site.name).join(Site, Site.id == Schedule.site_id).where(
+        Schedule.user_id == user_id, Schedule.start_at < end_at, Schedule.end_at > start_at, Schedule.id != ignore,
+    ).order_by(Schedule.start_at).limit(1)
+    if row := (await db.execute(query)).first():
+        other, site_name = row
+        a, b = (t.astimezone(LOCAL_TZ).strftime("%I:%M %p").lstrip("0") for t in (other.start_at, other.end_at))
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{other.staff_name} already works {a} – {b} at {site_name} on {other.date:%b} {other.date.day}.",
+        )
+
+
 async def create_schedule(db: AsyncSession, data: ScheduleCreate, current_user: User) -> Schedule:
     if await db.get(Site, data.site_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found.")
     start_at, end_at = shift_window(data.date, data.shift_type, data.start_time, data.end_time)
     user = await _employee_or_404(db, data.employee_id) if data.employee_id else None
+    if user and not data.allow_overlap:
+        await _refuse_overlap(db, user.id, start_at, end_at)
     schedule = Schedule(
         site_id=data.site_id, date=data.date, shift_type=data.shift_type,
         start_at=start_at, end_at=end_at,
@@ -114,6 +137,7 @@ async def update_schedule(db: AsyncSession, schedule_id: UUID, data: ScheduleUpd
     schedule = await _get_or_404(db, schedule_id)
     changes = data.model_dump(exclude_unset=True)
     details = []
+    before = (schedule.user_id, schedule.start_at, schedule.end_at)
 
     if "employee_id" in changes:
         if changes["employee_id"]:
@@ -125,22 +149,43 @@ async def update_schedule(db: AsyncSession, schedule_id: UUID, data: ScheduleUpd
     if "staff_name" in changes and "employee_id" not in changes:
         schedule.staff_name, schedule.user_id = changes["staff_name"], None
         details.append(f"staff → {schedule.staff_name or '—'}")
-    if changes.get("is_open") is True:
+    if changes.get("is_open") is True and not schedule.is_open:
         schedule.is_open, schedule.user_id, schedule.staff_name = True, None, None
         schedule.claim_status, schedule.claimed_by = "none", None
         details.append("opened")
     elif changes.get("is_open") is False:
+        # Donné à quelqu'un d'autre : la demande en attente est refusée
+        if schedule.claim_status == "pending":
+            schedule.claim_status = "approved" if schedule.user_id == schedule.claimed_by else "rejected"
         schedule.is_open = False
     for key in ("individual", "note"):
         if key in changes:
             setattr(schedule, key, changes[key])
-    if {"shift_type", "start_time", "end_time"} & changes.keys():
-        if "shift_type" in changes and changes["shift_type"]:
-            schedule.shift_type = changes["shift_type"]
-        schedule.start_at, schedule.end_at = shift_window(
-            schedule.date, schedule.shift_type, changes.get("start_time"), changes.get("end_time")
+    if changes.get("site_id") and changes["site_id"] != schedule.site_id:
+        site = await db.get(Site, changes["site_id"])
+        if site is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found.")
+        schedule.site_id = site.id
+        details.append(f"house → {site.name}")
+    if changes.get("date") and changes["date"] != schedule.date:
+        details.append(f"day → {changes['date']:%b} {changes['date'].day}")
+    if {"date", "shift_type", "start_time", "end_time"} & changes.keys():
+        kind = changes.get("shift_type") or schedule.shift_type
+        # Même type de shift : les heures non envoyées ne changent pas
+        start, end = (
+            (schedule.start_at.astimezone(LOCAL_TZ).time(), schedule.end_at.astimezone(LOCAL_TZ).time())
+            if kind == schedule.shift_type else (None, None)
         )
-        details.append(f"time → {schedule.shift_type}")
+        schedule.date, schedule.shift_type = changes.get("date") or schedule.date, kind
+        schedule.start_at, schedule.end_at = shift_window(
+            schedule.date, kind, changes.get("start_time") or start, changes.get("end_time") or end
+        )
+        if {"shift_type", "start_time", "end_time"} & changes.keys():
+            a, b = (t.astimezone(LOCAL_TZ).strftime("%I:%M %p").lstrip("0") for t in (schedule.start_at, schedule.end_at))
+            details.append(f"time → {a} – {b}")
+    if not data.allow_overlap and before != (schedule.user_id, schedule.start_at, schedule.end_at):
+        with db.no_autoflush:
+            await _refuse_overlap(db, schedule.user_id, schedule.start_at, schedule.end_at, schedule.id)
 
     await _log(db, schedule.id, current_user, "updated", ", ".join(details) or None)
     await db.commit()
@@ -152,6 +197,40 @@ async def delete_schedule(db: AsyncSession, schedule_id: UUID) -> None:
     schedule = await _get_or_404(db, schedule_id)
     await db.delete(schedule)
     await db.commit()
+
+
+async def copy_week(db: AsyncSession, data: WeekCopy) -> WeekCopyResult:
+    """Copie une semaine de planning. Une maison qui a déjà des shifts dans la semaine d'arrivée est laissée telle quelle."""
+    def week_of(monday: date):
+        query = select(Schedule).where(Schedule.date >= monday, Schedule.date <= monday + timedelta(days=6))
+        return query.where(Schedule.site_id == data.site_id) if data.site_id else query
+
+    source = list((await db.execute(week_of(data.from_monday))).scalars())
+    if not source:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="There is no shift to copy in this week.")
+    filled = {s.site_id for s in (await db.execute(week_of(data.to_monday))).scalars()}
+    off = set((await db.execute(select(User.id).where(User.status == "inactive"))).scalars())
+    shift_by = data.to_monday - data.from_monday
+    copied = 0
+    for s in source:
+        if s.site_id in filled:
+            continue
+        day = s.date + shift_by
+        start_at, end_at = shift_window(
+            day, s.shift_type, s.start_at.astimezone(LOCAL_TZ).time(), s.end_at.astimezone(LOCAL_TZ).time()
+        )
+        # Compte désactivé : personne ne viendrait, le shift est donc ouvert
+        is_open = s.is_open or s.user_id in off
+        db.add(Schedule(
+            site_id=s.site_id, date=day, shift_type=s.shift_type, start_at=start_at, end_at=end_at,
+            user_id=None if is_open else s.user_id, staff_name=None if is_open else s.staff_name,
+            individual=s.individual, is_open=is_open, source="manual",
+        ))
+        copied += 1
+    skipped = filled & {s.site_id for s in source}
+    names = list((await db.execute(select(Site.name).where(Site.id.in_(skipped)).order_by(Site.name))).scalars()) if skipped else []
+    await db.commit()
+    return WeekCopyResult(copied=copied, skipped_sites=names)
 
 
 async def claim_schedule(db: AsyncSession, schedule_id: UUID, current_user: User) -> Schedule:
@@ -210,9 +289,10 @@ def _name_key(name: str) -> str:
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
-async def import_workbook(db: AsyncSession, data: bytes, current_user: User, from_date: date | None = None) -> ImportResult:
+async def import_workbook(db: AsyncSession, data: bytes, current_user: User, from_date: date | None = None, preview: bool = False) -> ImportResult:
     """Remplace le planning importé de chaque maison par celui du classeur.
-    Les shifts ajoutés à la main (source « manual ») ne sont pas touchés."""
+    Les shifts ajoutés à la main (source « manual ») ne sont pas touchés.
+    En aperçu, tout est calculé de la même façon puis annulé."""
     try:
         parsed = parse_schedule_workbook(data, from_date)
     except Exception:
@@ -220,6 +300,7 @@ async def import_workbook(db: AsyncSession, data: bytes, current_user: User, fro
 
     sites = list((await db.execute(select(Site))).scalars())
     users = list((await db.execute(select(User))).scalars())
+    extra = {(x.user_id, x.site_id) for x in (await db.execute(select(UserSite))).scalars()}
     warnings = list(parsed.warnings)
     results: list[ImportSheetResult] = []
     imported = 0
@@ -238,7 +319,7 @@ async def import_workbook(db: AsyncSession, data: bytes, current_user: User, fro
             continue
 
         # Comptes de la maison, reconnus par leur nom complet ou leur prénom (s'il est unique)
-        staff = [u for u in users if u.site_id == site.id]
+        staff = [u for u in users if u.site_id == site.id or (u.id, site.id) in extra]
         by_full = {_name_key(u.full_name): u for u in staff}
         first_names: dict[str, list[User]] = {}
         for u in staff:
@@ -254,18 +335,22 @@ async def import_workbook(db: AsyncSession, data: bytes, current_user: User, fro
 
         first = min(p.date for p in rows)
         last = max(p.date for p in rows)
-        replaced = (await db.execute(
-            delete(Schedule).where(
-                Schedule.site_id == site.id, Schedule.source == "excel",
-                Schedule.date >= first, Schedule.date <= last,
-            )
-        )).rowcount or 0
+        old = (
+            Schedule.site_id == site.id, Schedule.source == "excel",
+            Schedule.date >= first, Schedule.date <= last,
+        )
+        touched = or_(Schedule.claim_status == "pending", Schedule.id.in_(select(ScheduleHistory.schedule_id)))
+        changed = (await db.execute(select(func.count()).select_from(Schedule).where(*old, touched))).scalar_one()
+        replaced = (await db.execute(delete(Schedule).where(*old))).rowcount or 0
 
         linked = 0
+        unknown: dict[str, str] = {}
         for p in rows:
             start_at, end_at = shift_window(p.date, p.shift_type)
             account = match(p.staff_name)
             linked += account is not None
+            if p.staff_name and account is None:
+                unknown.setdefault(_name_key(p.staff_name), p.staff_name)
             db.add(Schedule(
                 site_id=site.id, date=p.date, shift_type=p.shift_type, start_at=start_at, end_at=end_at,
                 user_id=account.id if account else None, staff_name=p.staff_name or None,
@@ -274,8 +359,12 @@ async def import_workbook(db: AsyncSession, data: bytes, current_user: User, fro
         imported += len(rows)
         results.append(ImportSheetResult(
             sheet=sheet["sheet"], site_id=site.id, site_name=site.name, weeks=sheet["weeks"], shifts=len(rows),
-            linked_to_accounts=linked, replaced=replaced, date_from=first, date_to=last,
+            linked_to_accounts=linked, replaced=replaced, changed_in_app=changed,
+            open_shifts=sum(p.is_open for p in rows), names_without_account=sorted(unknown.values()), date_from=first, date_to=last,
         ))
 
-    await db.commit()
-    return ImportResult(imported=imported, sheets=results, warnings=warnings)
+    if preview:
+        await db.rollback()
+    else:
+        await db.commit()
+    return ImportResult(imported=imported, preview=preview, sheets=results, warnings=warnings)

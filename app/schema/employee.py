@@ -27,7 +27,7 @@ class EmployeeUpdate(BaseModel):
 
 # Data received when changing employee status
 class EmployeeStatusUpdate(BaseModel):
-    status: str
+    status: Literal["active", "inactive"]
 
 
 # Data returned when retrieving employee information

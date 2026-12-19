@@ -13,3 +13,6 @@ wheels/
 # Clés secrètes Firebase : jamais dans GitHub
 *firebase-key*.json
 *service-account*.json
+
+# Adresses des maisons : jamais dans GitHub
+admin_web/places.local.json

@@ -10,9 +10,10 @@ from app.core.security import CurrentUser, require_role
 from app.models.user import User
 from app.schema.schedule import (
     ClaimDecision, ImportResult, ScheduleCreate, ScheduleHistoryResponse, ScheduleResponse, ScheduleUpdate,
+    WeekCopy, WeekCopyResult,
 )
 from app.services.schedule_service import (
-    cancel_claim, claim_schedule, create_schedule, decide_claim, delete_schedule, import_workbook,
+    cancel_claim, claim_schedule, copy_week, create_schedule, decide_claim, delete_schedule, import_workbook,
     list_schedules, my_schedules, schedule_history, update_schedule,
 )
 
@@ -27,9 +28,9 @@ MAX_IMPORT_BYTES = 10 * 1024 * 1024
 async def list_schedules_endpoint(
     db: Db, current_user: CurrentUser,
     start: Annotated[date, Query()], end: Annotated[date, Query()],
-    site_id: Annotated[UUID | None, Query()] = None,
+    site_id: Annotated[UUID | None, Query()] = None, pending_claims: Annotated[bool, Query()] = False,
 ):
-    return await list_schedules(db, current_user, start, end, site_id)
+    return await list_schedules(db, current_user, start, end, site_id, pending_claims)
 
 
 # Mes shifts
@@ -46,17 +47,23 @@ async def create_schedule_endpoint(data: ScheduleCreate, db: Db, current_user: M
     return await create_schedule(db, data, current_user)
 
 
-# Import du classeur Excel « NH Schedules »
+@router.post("/schedules/copy-week", response_model=WeekCopyResult)
+async def copy_week_endpoint(data: WeekCopy, db: Db, current_user: Manager):
+    return await copy_week(db, data)
+
+
+# Import du classeur Excel « NH Schedules » ; preview=true montre le résultat sans rien changer
 @router.post("/schedules/import", response_model=ImportResult)
 async def import_schedules_endpoint(
     db: Db, current_user: Manager,
     file: Annotated[UploadFile, File()],
     from_date: Annotated[date | None, Query()] = None,
+    preview: Annotated[bool, Query()] = False,
 ):
     data = await file.read(MAX_IMPORT_BYTES + 1)
     if len(data) > MAX_IMPORT_BYTES:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The file is larger than 10 MB.")
-    return await import_workbook(db, data, current_user, from_date)
+    return await import_workbook(db, data, current_user, from_date, preview)
 
 
 @router.patch("/schedules/{schedule_id}", response_model=ScheduleResponse)

@@ -74,7 +74,7 @@ async def get_employee(
         Depends(require_role("super_admin", "manager"))
     ],
     ):
-    employee = await get_employee_by_employee_id(db, employee_id)
+    employee = await get_employee_by_employee_id(db, employee_id, current_user)
     return {
          "message": "Employee retrieved successfully",
          "employee": EmployeeResponse.model_validate(employee),

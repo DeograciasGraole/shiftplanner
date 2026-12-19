@@ -38,6 +38,25 @@ class CorrectionDecision(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
+# Le manager corrige un pointage (clock out oublié, mauvaise heure) ; une heure non envoyée ne change pas
+class ShiftTimes(BaseModel):
+    clock_in_at: datetime | None = None
+    clock_out_at: datetime | None = None
+    reason: str = Field(min_length=3, max_length=160)
+
+
+# Approuver ou refuser les heures de plusieurs shifts à la fois
+class HoursApproval(BaseModel):
+    shift_ids: list[UUID] = Field(min_length=1, max_length=500)
+    approve: bool
+
+
+class HoursApprovalResult(BaseModel):
+    updated: int
+    # Laissés tels quels : en cours, correction d'heure en attente, ou les heures du manager lui-même
+    skipped: int
+
+
 class ShiftResponse(BaseModel):
     id: UUID
     user_id: UUID
