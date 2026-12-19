@@ -42,6 +42,7 @@
       <div><div class="logo-text">Shifty</div><div class="logo-sub">Admin Dashboard</div></div>
     </div>
     <nav class="nav">
+      <span class="nav-pill"></span>
       <div class="nav-section">Menu</div>
       <button class="nav-item active" data-click="nav('dashboard',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -114,7 +115,7 @@
       </div>
       <div class="topbar-right">
         <div class="icon-btn" title="Turn on alerts for new requests" data-click="enableAlerts()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <svg class="bell" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <div class="notif-dot" id="notifDot" style="display:none"></div>
         </div>
         <div class="icon-btn theme-btn" id="themeBtn" title="Light / dark mode" data-click="toggleTheme()">☀</div>
@@ -137,12 +138,12 @@
           <div style="display:flex;gap:8px"><button class="btn btn-ghost" data-click="goTo('messages')">Message everyone</button><button class="btn btn-primary" data-click="openShift()">Add a shift</button></div>
         </div>
         <div class="bento">
-          <button class="tile t-dark w5" data-click="openDetailModal('duty')">
+          <button class="tile t-dark w5" data-click="openDetailModal('duty',this)">
             <span class="t-hd">On duty now<em id="b-houses"></em></span>
             <span class="t-num"><b id="b-duty">–</b><em id="b-duty-of"></em></span>
             <span class="b-posts" id="b-posts"></span><em class="t-note" id="b-duty-note"></em>
           </button>
-          <button class="tile t-coral w4" data-click="goTo('calendar')">
+          <button class="tile t-coral w4" data-click="openDetailModal('open',this)">
             <span class="t-hd">Open in the next 24 hours</span><span class="t-num"><b id="b-open">–</b></span><span class="t-foot" id="b-open-list"></span>
           </button>
           <button class="tile t-lime w3" data-click="goTo('approvals')">
@@ -156,7 +157,7 @@
           </div>
           <div class="b-side w5">
             <button class="tile t-sky" data-click="goTo('shifts')"><span class="t-hd">Next payday</span><span class="t-mid" id="b-pay">–</span><em id="b-pay-for"></em></button>
-            <button class="tile t-peach" data-click="openDetailModal('over')"><span class="t-hd">Overtime</span><span class="t-mid" id="b-over">–</span><em id="b-over-who"></em></button>
+            <button class="tile t-peach" data-click="openDetailModal('over',this)"><span class="t-hd">Overtime</span><span class="t-mid" id="b-over">–</span><em id="b-over-who"></em></button>
             <div class="tile t-inc"><div><b id="b-inc">–</b><em id="b-inc-sub"></em></div><button class="btn btn-primary" id="b-inc-go" data-click="goTo('incidents')">Read</button></div>
           </div>
         </div>

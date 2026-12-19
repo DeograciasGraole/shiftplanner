@@ -1,5 +1,6 @@
 // Ce que toutes les pages partagent : maisons, équipe, petits éléments, boutons.
 import { addDays, api, day, get, isoDay, isoTime, time, today } from './api.js';
+import { bump } from './motion.js';
 import { staffColor, staffKey } from './staff_colors.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -55,7 +56,6 @@ export async function run(btn, action) {
 // ── Texte et petits éléments ─────────────────────────────────────────
 // Tout ce qui vient de quelqu'un (noms, notes, rapports) passe par esc() avant innerHTML
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const chip = (text, col) => `<span class="chip" style="color:${col};background:color-mix(in srgb, ${col} 16%, transparent)">${esc(text)}</span>`;
 export const empty = (text, icon = '') => `<div class="empty">${icon ? `<div class="empty-icon">${icon}</div>` : ''}<div class="empty-text">${text}</div></div>`;
@@ -63,8 +63,8 @@ export const loading = '<div class="loading"><div class="spinner"></div>Loading�
 export const initials = (n = '') => n.split(' ').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 export function avEl(name, sz = 32) {
   const vars = ['--green', '--blue', '--orange', '--lilac', '--orange', '--rose'];
-  const c = cv(vars[[...name].reduce((s, x) => s + x.charCodeAt(0), 0) % vars.length]);
-  return `<div class="av" style="width:${sz}px;height:${sz}px;font-size:${sz * .33}px;background:${c}22;border:1.5px solid ${c}55;color:${c}">${esc(initials(name))}</div>`;
+  const c = `var(${vars[[...name].reduce((s, x) => s + x.charCodeAt(0), 0) % vars.length]})`;
+  return `<div class="av" style="width:${sz}px;height:${sz}px;font-size:${sz * .33}px;background:color-mix(in srgb,${c} 13%,transparent);border:1.5px solid color-mix(in srgb,${c} 33%,transparent);color:${c}">${esc(initials(name))}</div>`;
 }
 export function shiftBadge(t) {
   const [cls, label] = {
@@ -73,8 +73,10 @@ export function shiftBadge(t) {
   return `<span class="badge ${cls}">${label}</span>`;
 }
 export function setBadge(id, n) {
+  const before = Number($(id).textContent);
   $(id).textContent = n;
   $(id).style.display = n ? '' : 'none';
+  if (n > before) bump($(id));
 }
 
 let toastTimer;

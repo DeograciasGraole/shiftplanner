@@ -4,6 +4,7 @@ import {
   overtimeByShift, plural, recentShifts, run, saveSchedule, setBadge, shiftBadge, shiftHours, shiftType, shortLabel, siteName, slotOf,
   state, toast, userName, weekOf,
 } from './common.js';
+import { leave } from './motion.js';
 
 let data = null;
 
@@ -92,14 +93,19 @@ export async function decideHours(ids, approve, btn) {
   });
 }
 on.decideShift = async (id, approve, btn) => {
-  if (await decideHours([id], approve, btn)) await loadApprovals();
+  if (!await decideHours([id], approve, btn)) return;
+  await leave(btn.closest('tr'), approve);
+  await loadApprovals();
 };
 on.approveAll = async () => {
   const list = data.pending.filter(canApprove);
   const left = data.pending.length - list.length;
   const text = left ? `${left} will wait (time correction to answer, or your own hours).` : 'They go to the Paylocity export.';
   if (!await confirmed(`Approve ${plural(list.length, 'timesheet')}?`, text, 'Approve all')) return;
-  if (await decideHours(list.map((s) => s.id), true, $('approveAllBtn'))) await loadApprovals();
+  if (!await decideHours(list.map((s) => s.id), true, $('approveAllBtn'))) return;
+  const rows = [...$('apprBody').querySelectorAll('tbody tr')];
+  await Promise.all(list.map((s) => leave(rows[data.pending.indexOf(s)], true)));
+  await loadApprovals();
 };
 
 // ── Demandes d'open shift ────────────────────────────────────────────
@@ -127,7 +133,9 @@ async function reply(btn, path, body, done) {
     await api('POST', path, body);
     toast(done, body.approve ? 'success' : 'error');
   });
-  if (ok) await loadApprovals();
+  if (!ok) return;
+  await leave(btn.closest('.claim'), body.approve);
+  await loadApprovals();
 }
 on.decideClaim = (id, approve, btn) => reply(btn, `schedules/${id}/claim/decision`, { approve }, approve ? 'Claim approved — shift assigned' : 'Claim declined');
 
@@ -167,7 +175,9 @@ on.decline = async (kind, id, btn) => {
 on.answerFix = async (id, approve, btn) => {
   let done = false;
   await run(btn, async () => { done = await decideFix(id, approve); });
-  if (done) await loadApprovals();
+  if (!done) return;
+  await leave(btn.closest('.claim'), approve);
+  await loadApprovals();
 };
 on.coverCallout = async (id, btn) => {
   const { requester, schedule } = data.callOuts.find((x) => x.id === id);

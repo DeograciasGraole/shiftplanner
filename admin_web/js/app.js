@@ -4,8 +4,9 @@ import { get, resume, session, signIn, signOut } from './api.js';
 import { $, initials, loadGlobals, on, setBadge, state, toast } from './common.js';
 import { loadApprovals, waiting } from './approvals.js';
 import { loadCalendar } from './calendar.js';
-import { loadDashboard } from './dashboard.js';
+import { loadDashboard, refreshDashboard } from './dashboard.js';
 import { loadIncidents } from './incidents.js';
+import { circleFrom, movePill, ringBell } from './motion.js';
 import { loadMessages, resetMessages, watchMessages } from './messages.js';
 import { loadEmployees, loadIndividuals, loadSchedules } from './people.js';
 import { loadSites } from './sites.js';
@@ -65,6 +66,7 @@ session.onEnd = () => state.me && showLogin('Your session has ended. Sign in aga
 on.nav = async (page, btn) => {
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${page}`));
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n === btn));
+  movePill();
   state.page = page;
   $('globalSearch').value = '';
   await PAGES[page]();
@@ -88,17 +90,16 @@ on.onSearch = (text) => {
 // ── Thème ────────────────────────────────────────────────────────────
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 const themeIcon = () => ($('themeBtn').textContent = isDark() ? '☀' : '☾');
-on.toggleTheme = () => {
+on.toggleTheme = () => circleFrom($('themeBtn'), () => {
   const dark = !isDark();
   if (dark) document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   try { localStorage.setItem('shiftyTheme', dark ? 'dark' : 'light'); } catch { /* stockage bloqué */ }
   themeIcon();
-  return on.refreshCurrent(); // les initiales gardent la couleur du thème où elles sont dessinées
-};
+});
 themeIcon();
 
-// ── Alertes : ce qui attend une réponse, vérifié chaque minute ───────
+// ── Alertes : ce qui attend une réponse, vérifié toutes les 30 secondes ───────
 async function watch() {
   if (!state.me) return;
   try {
@@ -108,17 +109,20 @@ async function watch() {
     setBadge('incBadge', fresh.length);
     const alerts = new Map([...w.alerts, ...fresh.map((i) => [i.id, `New incident report at ${i.site_name} — see Incidents`])]);
     $('notifDot').style.display = alerts.size ? 'block' : 'none';
+    if (seen && [...alerts.keys()].some((id) => !seen.has(id))) ringBell();
     for (const [id, text] of alerts) {
       if (!seen || seen.has(id)) continue;
       toast(text);
       // L'alerte sort du panel : aucun nom dessus
       if (window.Notification?.permission === 'granted') new Notification('Shifty', { body: 'Something new is waiting for you.', tag: id });
     }
+    const first = !seen; // à l'ouverture, la page vient d'être chargée
     seen = new Set(alerts.keys());
+    if (!first && state.page === 'dashboard') await refreshDashboard(w, incidents);
     await watchMessages();
   } catch { /* la page ouverte montre déjà l'erreur */ }
 }
-setInterval(watch, 60_000);
+setInterval(watch, 30_000);
 on.enableAlerts = async () => {
   if (!window.Notification) return toast('This browser cannot show notifications', 'error');
   const ok = await Notification.requestPermission() === 'granted';
