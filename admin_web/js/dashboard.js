@@ -1,153 +1,186 @@
+// Accueil : qui travaille, ce qui manque, ce qui attend le manager.
 import { addDays, day, get, isoDay, time, today } from './api.js';
 import {
-  $, avEl, cameAt, chip, cv, dur, elapsed, empty, esc, hrs, isMine, isPending, leftAt, loading, mondayOf, on, plural,
-  recentShifts, shiftBadge, shiftHours, shiftType, shortLabel, siteName, state, userName, weekOf,
+  $, avEl, cameAt, dur, elapsed, empty, esc, hrs, isMine, leftAt, loading, mondayOf, on, plural, shiftBadge, shiftHours, shiftType,
+  shortLabel, siteName, state, userName, weekOf,
 } from './common.js';
-import { decideHours } from './approvals.js';
+import { waiting } from './approvals.js';
 
-let shifts = [];
-let residents = [];
-let chartLength = 7;
+let d = null; // tout ce que la page montre
+let period = 'week';
 
 /** Individus de toutes les maisons. */
 export async function allResidents() {
   return (await Promise.all(state.sites.map((s) => get(`sites/${s.id}/residents`)))).flat();
 }
+
+const ms = (v) => new Date(v).getTime();
+const planHours = (s) => (ms(s.end_at) - ms(s.start_at)) / 36e5;
+const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+const round = (n) => Math.round(n).toLocaleString('en-US');
+const staffOf = (s) => (s.user_id ? userName(s.user_id) : s.staff_name || 'Unknown');
+
 async function load() {
-  [shifts, residents] = await Promise.all([recentShifts(), allResidents()]);
+  const start = addDays(today(), -29);
+  const [wait, planned, incidents, pay] = await Promise.all([
+    waiting(), get('schedules', { start, end: addDays(mondayOf(today()), 7) }), get('incidents'), get('pay/me'),
+  ]);
+  const now = Date.now();
+  const active = wait.shifts.filter((s) => s.status === 'active');
+  const here = new Set(active.map((s) => s.user_id));
+  const onNow = planned.filter((s) => ms(s.start_at) <= now && ms(s.end_at) > now);
+  // Une personne prévue deux fois au même moment ne manque qu'une fois ; un shift ouvert compte toujours
+  const missing = [...new Map(onNow.filter((s) => s.is_open || !here.has(s.user_id)).map((s) => [s.is_open ? s.id : staffOf(s), s])).values()];
+  // Le jour de paie de la période d'avant peut encore être à venir
+  const before = addDays(pay.start, 4);
+  d = {
+    wait, active, missing, planned,
+    open: planned.filter((s) => s.is_open && ms(s.end_at) > now && ms(s.start_at) < now + 864e5).sort((a, b) => ms(a.start_at) - ms(b.start_at)),
+    payday: before >= today() ? { date: before, start: addDays(pay.start, -14), end: addDays(pay.start, -1) } : { date: pay.pay_date, ...pay },
+    over: overtime(wait.shifts, planned),
+    fresh: incidents.filter((i) => i.status === 'submitted').sort((a, b) => ms(b.created_at) - ms(a.created_at)),
+  };
 }
-const isToday = (s) => isoDay(cameAt(s)) === today();
-const doneToday = () => shifts.filter((s) => s.clock_out_at && isToday(s));
-const active = () => shifts.filter((s) => s.status === 'active');
-const total = (list) => list.reduce((n, s) => n + shiftHours(s), 0);
+/** Qui dépassera 40 h cette semaine : heures faites et shifts encore prévus. */
+function overtime(shifts, planned) {
+  const week = weekOf(mondayOf(today()));
+  const staff = new Map();
+  const add = (id, key, h) => {
+    const row = staff.get(id) ?? { id, done: 0, left: 0 };
+    row[key] += h;
+    staff.set(id, row);
+  };
+  for (const s of shifts) if (s.clock_out_at && s.approval_status !== 'rejected' && week.includes(isoDay(cameAt(s)))) add(s.user_id, 'done', shiftHours(s));
+  for (const s of planned) if (s.user_id && !s.is_open && ms(s.start_at) > Date.now() && week.includes(s.date)) add(s.user_id, 'left', planHours(s));
+  return [...staff.values()].map((r) => ({ ...r, total: r.done + r.left })).filter((r) => r.total > 40).sort((a, b) => b.total - a.total);
+}
 
 export async function loadDashboard() {
-  $('dashDate').textContent = new Date().toLocaleDateString('en-US', {
-    timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-  });
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  $('dashHello').textContent = `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${state.me.full_name.split(' ')[0]}`;
+  $('dashDate').textContent = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' });
   await load();
-  const now = active();
-  $('s-active').textContent = $('activeBadge').textContent = now.length;
-  $('activeCount').textContent = `${now.length} active`;
-  $('s-done').textContent = doneToday().length;
-  $('s-hours').textContent = `${total(doneToday()).toFixed(1)} hrs total`;
-  $('s-pend').textContent = shifts.filter(isPending).length;
-  $('s-res').textContent = residents.length;
-
-  $('activeList').innerHTML = now.slice(0, 6).map((s) => {
-    const name = userName(s.user_id);
-    const h = elapsed(cameAt(s));
-    return `<div style="display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--border)">
-      ${avEl(name)}
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:13px">${esc(name)}</div>
-        <div style="font-size:11.5px;color:var(--text3);margin:2px 0">${esc(siteName(s.site_id))}</div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100, h / 8 * 100)}%;background:var(--accent)"></div></div>
-      </div>
-      <div style="text-align:right;flex-shrink:0">
-        <div style="font-weight:700;color:var(--accent);font-size:13px">${dur(h)}</div>
-        <div style="font-size:10.5px;color:var(--text3)">since ${isToday(s) ? '' : `${day(cameAt(s))}, `}${time(cameAt(s))}</div>
-        ${shiftBadge(shiftType(s))}
-      </div>
-    </div>`;
-  }).join('') || empty('No active shifts right now', '😴');
-
-  const events = shifts.flatMap((s) => [[cameAt(s), 'in', s], ...(s.clock_out_at ? [[leftAt(s), 'out', s]] : [])])
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  $('activityList').innerHTML = events.slice(0, 10).map(([at, way, s]) => `<div class="activity-item">
-      <div class="act-dot" style="background:${way === 'in' ? 'var(--accent)' : 'var(--text3)'}"></div>
-      <div>
-        <div class="act-text"><strong>${esc(userName(s.user_id))}</strong> clocked ${way} at ${time(at)}</div>
-        <div class="act-meta">${day(at)} · ${esc(siteName(s.site_id))} · ${shiftBadge(shiftType(s))}</div>
-      </div>
-    </div>`).join('') || empty('No recent activity');
-
+  drawDuty();
+  drawOpen();
+  drawWaiting();
   drawHours();
-  drawDonut();
+  drawSide();
+  drawLists();
 }
 
-// ── Graphiques ───────────────────────────────────────────────────────
-let hoursChart;
-let donutChart;
-const tooltip = () => ({
-  backgroundColor: cv('--tip-bg'), borderColor: `rgba(${cv('--ink-rgb')},.08)`, borderWidth: 1, titleColor: cv('--text2'), bodyColor: cv('--text'),
-});
+// ── Tuiles ───────────────────────────────────────────────────────────
+function drawDuty() {
+  const { active, missing } = d;
+  const all = active.length + missing.length;
+  const houses = new Set(active.map((s) => s.site_id)).size;
+  $('activeBadge').textContent = active.length;
+  $('b-houses').textContent = plural(houses, 'house');
+  $('b-duty').textContent = active.length;
+  $('b-duty-of').textContent = missing.length ? `of ${all} people` : active.length === 1 ? 'person' : 'people';
+  const post = (tip, cls = '') => `<i class="${cls}" data-tip="${esc(tip)}"></i>`;
+  $('b-posts').innerHTML = active.map((s) => post(`${userName(s.user_id)}, ${siteName(s.site_id)}`)).join('')
+    + missing.map((s) => post(`${s.is_open ? 'Open shift' : `${staffOf(s)}, not clocked in`}, ${siteName(s.site_id)}`, 'miss')).join('');
+  const long = active.filter((s) => elapsed(cameAt(s)) > 16).length;
+  $('b-duty-note').textContent = [missing.length && `${missing.length} not clocked in`, long && `${long} on for over 16 hours`].filter(Boolean).join(', ')
+    || (active.length ? 'Everyone planned is here' : 'Nobody is planned right now');
+}
+function drawOpen() {
+  const { open } = d;
+  $('b-open').textContent = open.length;
+  // Une ligne par maison et par heure
+  const lines = new Map();
+  for (const s of open) {
+    const key = s.site_id + s.start_at;
+    lines.set(key, { s, n: (lines.get(key)?.n ?? 0) + 1 });
+  }
+  const rows = [...lines.values()];
+  const left = open.length - sum(rows.slice(0, 3), (r) => r.n);
+  $('b-open-list').innerHTML = open.length
+    ? rows.slice(0, 3).map(({ s, n }) => `<div class="b-line"><span>${esc(siteName(s.site_id))}${n > 1 ? `, ${n} shifts` : ''}</span><b>${ms(s.start_at) < Date.now() ? 'Now' : time(s.start_at)}</b></div>`).join('')
+      + (left ? `<div class="b-line"><span>and ${left} more</span></div>` : '')
+    : 'Every shift has someone.';
+}
+function drawWaiting() {
+  const { pending, fixes, claims, swaps, callOuts, count } = d.wait;
+  const onlyFix = fixes.filter((s) => !(s.status === 'completed' && s.approval_status === 'pending')).length;
+  const parts = [
+    [pending.filter((s) => !isMine(s)).length, 'timesheet'], [onlyFix, 'time correction'], [claims.length, 'open-shift claim'],
+    [swaps.length, 'switch'], [callOuts.length, 'call out'],
+  ].filter(([n]) => n).map(([n, w]) => (w === 'switch' && n > 1 ? `${n} switches` : plural(n, w)));
+  $('b-wait').textContent = count;
+  $('b-wait-list').textContent = parts.join(', ') || 'You are all caught up.';
+}
+function drawSide() {
+  const { payday, over, fresh } = d;
+  const long = (iso, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T12:00:00Z`));
+  $('b-pay').innerHTML = `${payday.date === today() ? 'Today' : long(payday.date, { weekday: 'long' })}<br>${long(payday.date, { month: 'long', day: 'numeric' })}`;
+  $('b-pay-for').textContent = `For ${shortLabel(payday.start)} to ${shortLabel(payday.end)}`;
+  $('b-over').innerHTML = over.length ? `${over.length === 1 ? '1 person' : `${over.length} people`}<br>over 40 h` : 'Nobody<br>over 40 h';
+  $('b-over-who').textContent = over.length
+    ? over.slice(0, 3).map((r) => userName(r.id).split(' ')[0]).join(', ') + (over.length > 3 ? ` and ${over.length - 3} more` : '')
+    : 'This week, planned shifts included';
+  const i = fresh[0];
+  $('b-inc').textContent = !i ? 'No new incident' : fresh.length > 1 ? `${fresh.length} new incidents` : `Incident at ${i.site_name}`;
+  $('b-inc-sub').textContent = i
+    ? `${fresh.length > 1 ? `Latest at ${i.site_name}, ` : ''}${i.categories[0]?.split(' – ')[0] ?? 'Report'}, ${day(i.occurred_at)} at ${time(i.occurred_at)}`
+    : 'Reports from the houses show here';
+  $('b-inc-go').textContent = i ? 'Read' : 'See all';
+}
 
-on.chartDays = (n, btn) => {
-  chartLength = n;
-  document.querySelectorAll('.chart-tab').forEach((b) => b.classList.toggle('active', b === btn));
+// ── Heures faites, avec le planning en fond ──────────────────────────
+on.hoursPeriod = (p) => {
+  period = p;
   drawHours();
 };
 function drawHours() {
-  $('hoursSub').textContent = `Last ${chartLength} days — all staff`;
-  hoursChart?.destroy();
-  if (!window.Chart) return; // sans internet, le reste de la page marche quand même
-  const days = [...Array(chartLength)].map((_, i) => addDays(today(), i - chartLength + 1));
-  const data = days.map((d) => Number(total(shifts.filter((s) => isoDay(cameAt(s)) === d)).toFixed(1)));
-  const axis = { grid: { color: `rgba(${cv('--ink-rgb')},.06)` }, ticks: { color: cv('--text3'), font: { size: 11 } } };
-  hoursChart = new window.Chart($('hoursChart'), {
-    type: 'bar',
-    data: {
-      labels: days.map((d) => (chartLength === 7 ? day(d).slice(0, 3) : shortLabel(d))),
-      datasets: [
-        { type: 'bar', data, backgroundColor: 'rgba(0,230,118,.2)', borderColor: cv('--green'), borderWidth: 2, borderRadius: 6, hoverBackgroundColor: 'rgba(0,230,118,.4)', label: 'Hours' },
-        { type: 'line', data, borderColor: cv('--lilac'), backgroundColor: 'transparent', borderWidth: 2, pointBackgroundColor: cv('--lilac'), pointRadius: chartLength === 7 ? 4 : 2, tension: .4, label: 'Trend' },
-      ],
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index' },
-      plugins: { legend: { display: false }, tooltip: { ...tooltip(), filter: (c) => c.datasetIndex === 0, callbacks: { label: (c) => `${c.raw} hrs` } } },
-      scales: { x: axis, y: { ...axis, beginAtZero: true } },
-    },
-  });
-}
-function drawDonut() {
-  const week = weekOf(mondayOf(today()));
-  const count = { day: 0, evening: 0, overnight: 0 };
-  for (const s of shifts) if (week.includes(isoDay(cameAt(s)))) count[shiftType(s)]++;
-  const rows = [['Day', '--orange', count.day], ['Evening', '--lilac', count.evening], ['Night', '--blue', count.overnight]];
-  const sum = rows.reduce((n, r) => n + r[2], 0);
-  donutChart?.destroy();
-  if (window.Chart) {
-    donutChart = new window.Chart($('donutChart'), {
-      type: 'doughnut',
-      data: {
-        labels: rows.map((r) => r[0]),
-        datasets: [{
-          data: rows.map((r) => r[2]), backgroundColor: ['rgba(255,181,71,.8)', 'rgba(112,48,239,.8)', 'rgba(79,195,247,.8)'],
-          borderColor: ['#FFB547', '#B57BFF', '#4FC3F7'], borderWidth: 2, hoverOffset: 6,
-        }],
-      },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: tooltip() } },
-    });
-  }
-  $('donutLegend').innerHTML = rows.map(([label, color, n]) => `<div class="donut-legend-row">
-    <div class="donut-dot" style="background:var(${color})"></div>
-    <span style="font-size:12px;color:var(--text2);flex:1">${label}</span>
-    <span style="font-size:12px;font-weight:700">${n}</span>
-    <div style="width:60px"><div class="progress-bar" style="margin-top:0"><div class="progress-fill" style="width:${sum ? n / sum * 100 : 0}%;background:var(${color})"></div></div></div>
-  </div>`).join('');
+  const week = period === 'week';
+  document.querySelectorAll('#b-period button').forEach((b) => b.classList.toggle('on', b.dataset.click.includes(`'${period}'`)));
+  const days = week ? weekOf(mondayOf(today())) : [...Array(30)].map((_, i) => addDays(today(), i - 29));
+  const rows = days.map((iso) => ({
+    iso,
+    done: sum(d.wait.shifts.filter((s) => s.clock_out_at && s.approval_status !== 'rejected' && isoDay(cameAt(s)) === iso), shiftHours),
+    plan: sum(d.planned.filter((s) => s.date === iso), planHours),
+  }));
+  $('b-hours').textContent = round(sum(rows, (r) => r.done));
+  $('b-hours-sub').textContent = week ? 'Finished shifts, Monday to Sunday' : 'Finished shifts, last 30 days';
+  const max = Math.max(8, ...rows.map((r) => Math.max(r.done, r.plan)));
+  const label = (r, i) => (week ? day(r.iso).slice(0, 3) : (29 - i) % 7 === 0 ? shortLabel(r.iso) : '');
+  $('b-bars').className = `b-bars${week ? '' : ' many'}`;
+  $('b-bars').innerHTML = rows.map((r, i) => `<div class="b-col${r.iso === today() ? ' now' : ''}" data-tip="${day(r.iso)}: ${hrs(r.done)} worked, ${hrs(r.plan)} planned">
+    <div class="b-plot"><i class="plan" style="height:${r.plan / max * 100}%"></i><i class="done" style="height:${r.done / max * 100}%"></i>${week && r.done ? `<span style="bottom:${Math.max(r.done, r.plan) / max * 100}%">${round(r.done)}</span>` : ''}</div>
+    <small>${label(r, i)}</small></div>`).join('');
 }
 
-// ── Détail d'une tuile ───────────────────────────────────────────────
-const shiftRow = (s, right, meta = '', extra = '') => `<div class="shift-row">
-  ${avEl(userName(s.user_id), 38)}
-  <div class="shift-row-info">
-    <div class="shift-row-name">${esc(userName(s.user_id))}</div>
-    <div class="shift-row-meta">${esc(siteName(s.site_id))} · ${day(cameAt(s))} · ${time(cameAt(s))}${s.clock_out_at ? ` → ${time(leftAt(s))}` : ''}</div>
-    <div class="shift-row-meta">${shiftBadge(shiftType(s))} ${meta}</div>${extra}
-  </div>
-  <div class="shift-row-right">${right}</div>
-</div>`;
-const section = (title, html) => `<div class="detail-section"><div class="detail-section-title">${title}</div>${html}</div>`;
-const none = (text) => `<div class="detail-empty">${text}</div>`;
-const hoursRight = (s) => `<div class="shift-row-time" style="color:${shiftHours(s) > 8 ? 'var(--orange)' : 'var(--blue)'}">${hrs(shiftHours(s))}</div>`;
+// ── En service et activité ───────────────────────────────────────────
+function drawLists() {
+  $('activeList').innerHTML = d.active.slice(0, 6).map((s) => {
+    const name = userName(s.user_id);
+    const old = isoDay(cameAt(s)) !== today();
+    return `<div class="b-person">${avEl(name, 36)}
+      <div><b>${esc(name)}</b><small>${esc(siteName(s.site_id))}, since ${old ? `${day(cameAt(s))}, ` : ''}${time(cameAt(s))}</small></div>
+      <div class="b-right"><b${elapsed(cameAt(s)) > 16 ? ' class="warn"' : ''}>${dur(elapsed(cameAt(s)))}</b>${shiftBadge(shiftType(s))}</div></div>`;
+  }).join('') || empty('Nobody is clocked in right now');
+  const events = d.wait.shifts.flatMap((s) => [[cameAt(s), 'in', s], ...(s.clock_out_at ? [[leftAt(s), 'out', s]] : [])])
+    .sort((a, b) => ms(b[0]) - ms(a[0]));
+  $('activityList').innerHTML = events.slice(0, 6).map(([at, way, s]) => `<div class="b-person">
+      <div><b>${esc(userName(s.user_id))}</b> clocked ${way}<small>${esc(siteName(s.site_id))}</small></div>
+      <div class="b-right"><small>${day(at)}, ${time(at)}</small></div></div>`).join('') || empty('No recent activity');
+}
 
+// ── Aller à une page ; détail d'une tuile ────────────────────────────
+on.goTo = (page) => document.querySelector(`.nav-item[data-click="nav('${page}',this)"]`).click();
+
+const row = (name, text, right, under) => `<div class="shift-row">${avEl(name, 38)}
+  <div class="shift-row-info"><div class="shift-row-name">${esc(name)}</div><div class="shift-row-meta">${text}</div></div>
+  <div class="shift-row-right"><div class="shift-row-time">${right}</div><div class="shift-row-dur">${under}</div></div></div>`;
+const section = (title, rows) => (rows.length ? `<div class="detail-section"><div class="detail-section-title">${title}</div>${rows.join('')}</div>` : '');
 const DETAILS = {
-  active: ['🟢 Currently Clocked In', drawActive],
-  completed: ['✅ Completed Shifts Today', drawDone],
-  individuals: ['🏠 Active Individuals by Site', drawIndividuals],
-  pending: ['⚠️ Pending Approvals & Long Shifts', () => on.pendingTab('approvals')],
+  duty: ['On duty now', () => section('Clocked in', d.active.map((s) => row(userName(s.user_id),
+    `${esc(siteName(s.site_id))}, since ${day(cameAt(s))}, ${time(cameAt(s))}`, dur(elapsed(cameAt(s))), shiftType(s))))
+    + section('Planned now, not clocked in', d.missing.map((s) => row(s.is_open ? 'Open shift' : staffOf(s),
+      esc(siteName(s.site_id)), `${time(s.start_at)} – ${time(s.end_at)}`, s.is_open ? 'nobody yet' : 'planned')))],
+  over: ['Over 40 hours this week', () => section('Worked and still planned', d.over.map((r) => row(userName(r.id),
+    `${hrs(r.done)} worked, ${hrs(r.left)} still planned`, hrs(r.total), `${hrs(r.total - 40)} over`)))],
 };
 on.openDetailModal = async (type) => {
   const [title, draw] = DETAILS[type];
@@ -155,49 +188,7 @@ on.openDetailModal = async (type) => {
   $('detailBody').innerHTML = loading;
   $('detailOverlay').classList.add('open');
   await load();
-  draw();
+  $('detailBody').innerHTML = draw() || `<div class="detail-empty">${type === 'over' ? 'Nobody passes 40 hours this week.' : 'Nobody is planned or clocked in right now.'}</div>`;
 };
 on.closeDetailModal = () => $('detailOverlay').classList.remove('open');
 $('detailOverlay').addEventListener('click', (e) => e.target.id === 'detailOverlay' && on.closeDetailModal());
-
-function drawActive() {
-  const list = active();
-  $('detailBody').innerHTML = list.length
-    ? section(`${plural(list.length, 'employee')} on shift right now`,
-      list.map((s) => shiftRow(s, `<div class="shift-row-time">${dur(elapsed(cameAt(s)))}</div><div class="shift-row-dur">elapsed</div>`)).join(''))
-    : none('No employees currently clocked in.');
-}
-function drawDone() {
-  const list = doneToday();
-  const line = (k, v) => `<div class="summary-row"><span class="summary-key">${k}</span><span class="summary-val">${v}</span></div>`;
-  const label = (s) => (s.approval_status === 'approved' ? chip('Approved', 'var(--blue)') : chip(isPending(s) ? 'Pending' : 'Rejected', 'var(--orange)'));
-  $('detailBody').innerHTML = list.length
-    ? `<div class="detail-section">${line('Total shifts', list.length)}${line('Total hours', hrs(total(list)))}${line('Avg duration', hrs(total(list) / list.length))}</div>
-      ${section('Shift details', list.map((s) => shiftRow(s, hoursRight(s), label(s))).join(''))}`
-    : none('No completed shifts yet today.');
-}
-function drawIndividuals() {
-  const card = (r) => `<div class="ind-card">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${avEl(r.full_name, 30)}<div class="ind-card-name">${esc(r.full_name)}</div></div>
-    ${r.allergies.length ? `<div class="ind-card-tags">${r.allergies.map((a) => `<span class="badge badge-rose" style="font-size:10px">${esc(a)}</span>`).join('')}</div>` : ''}
-    ${r.behaviors[0] ? `<div style="font-size:11px;color:var(--text3);margin-top:5px">⚡ ${esc(r.behaviors[0])}</div>` : ''}
-  </div>`;
-  $('detailBody').innerHTML = state.sites.map((site) => {
-    const list = residents.filter((r) => r.site_id === site.id);
-    return list.length ? section(`${esc(site.name)} — ${plural(list.length, 'individual')}`, `<div class="ind-grid">${list.map(card).join('')}</div>`) : '';
-  }).join('') || none('No individuals yet. Add them in Individuals.');
-}
-on.pendingTab = (tab) => {
-  const lists = { approvals: shifts.filter(isPending), long: shifts.filter((s) => shiftHours(s) > 8.25) };
-  const button = (k, label) => `<button class="detail-tab${k === tab ? ' active' : ''}" data-click="pendingTab('${k}')">${label} (${lists[k].length})</button>`;
-  const actions = (s) => (tab === 'long' || isMine(s) ? '' : `<div class="approval-actions">
-    <button class="btn-approve-sm green" data-click="quickDecide('${s.id}',true,this)">✓ Approve</button>
-    <button class="btn-approve-sm red" data-click="quickDecide('${s.id}',false,this)">✕ Reject</button></div>`);
-  $('detailBody').innerHTML = `<div class="detail-tab-row">${button('approvals', 'Pending Approval')}${button('long', 'Over 8 hours')}</div>
-    ${lists[tab].map((s) => shiftRow(s, hoursRight(s), '', actions(s))).join('') || none('None found.')}`;
-};
-on.quickDecide = async (id, approve, btn) => {
-  if (!await decideHours([id], approve, btn)) return;
-  await loadDashboard();
-  on.pendingTab('approvals');
-};

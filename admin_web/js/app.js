@@ -86,14 +86,15 @@ on.onSearch = (text) => {
 };
 
 // ── Thème ────────────────────────────────────────────────────────────
-const themeIcon = () => ($('themeBtn').textContent = document.documentElement.dataset.theme === 'light' ? '☾' : '☀');
-on.toggleTheme = async () => {
-  const light = document.documentElement.dataset.theme !== 'light';
-  if (light) document.documentElement.dataset.theme = 'light';
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+const themeIcon = () => ($('themeBtn').textContent = isDark() ? '☀' : '☾');
+on.toggleTheme = () => {
+  const dark = !isDark();
+  if (dark) document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('shiftyTheme', light ? 'light' : 'dark'); } catch { /* stockage bloqué */ }
+  try { localStorage.setItem('shiftyTheme', dark ? 'dark' : 'light'); } catch { /* stockage bloqué */ }
   themeIcon();
-  if (state.page === 'dashboard') await loadDashboard(); // graphiques redessinés aux nouvelles couleurs
+  return on.refreshCurrent(); // les initiales gardent la couleur du thème où elles sont dessinées
 };
 themeIcon();
 

@@ -5,7 +5,7 @@ import {
   $, closeModal, colorFor, confirmed, empty, esc, hoursOf, loading, matchPerson, mondayOf, on, openModal, plural, run, saveColor, saveSchedule,
   shortLabel, state, toast, TYPES, userName, weekLabel, weekOf,
 } from './common.js';
-import { loadSchedules, scheduleById } from './people.js';
+import { scheduleById } from './people.js';
 import { staffKey } from './staff_colors.js';
 
 let monday = null;
@@ -138,7 +138,7 @@ on.openShift = async (id = null, site = null, date = null, type = null) => {
   $('sh-history').innerHTML = `<div class="hist"><div class="lbl">History</div>${history.map((h) => `<div class="hist-row">${esc(text(h))}<i>${shortDay(h.created_at)}</i></div>`).join('')}</div>`;
 };
 on.toggleOpen = (box) => ($('sh-staff').disabled = box.checked);
-const reload = () => (state.page === 'schedules' ? loadSchedules() : loadCalendar());
+const reload = () => on.refreshCurrent();
 
 on.saveShift = async (btn) => {
   const open = $('sh-open').checked;

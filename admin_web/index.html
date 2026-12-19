@@ -6,10 +6,9 @@
 <title>Shifty — Admin</title>
 <link rel="icon" href="icon.svg"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"/>
 <link rel="stylesheet" href="style.css"/>
 <script src="js/theme.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer crossorigin="anonymous" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"></script>
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -18,7 +17,7 @@
 <div id="loginWrap" class="login-wrap">
   <div class="login-box">
     <div class="login-logo">
-      <div class="login-logo-icon" style="font-weight:800;color:#fff">S</div>
+      <div class="login-logo-icon" style="font-weight:700">S</div>
       <div class="login-title">Shifty Admin</div>
       <div class="login-sub">Benchmark Human Services</div>
     </div>
@@ -39,7 +38,7 @@
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="logo">
-      <div class="logo-icon" style="font-weight:800;color:#fff">S</div>
+      <div class="logo-icon" style="font-weight:700">S</div>
       <div><div class="logo-text">Shifty</div><div class="logo-sub">Admin Dashboard</div></div>
     </div>
     <nav class="nav">
@@ -61,7 +60,7 @@
       <button class="nav-item" data-click="nav('incidents',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         Incidents
-        <span class="nav-badge rose" id="incBadge" style="display:none">0</span>
+        <span class="nav-badge" id="incBadge" style="display:none">0</span>
       </button>
       <button class="nav-item" data-click="nav('messages',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -134,85 +133,36 @@
       <!-- ── DASHBOARD ── -->
       <div id="page-dashboard" class="page active">
         <div class="page-hd">
-          <div>
-            <div class="page-title">Dashboard</div>
-            <div class="page-sub breadcrumb">Home / <span>Dashboard</span></div>
-          </div>
-          <div style="font-size:12px;color:var(--text3)" id="dashDate"></div>
+          <div><div class="page-title" id="dashHello">Dashboard</div><div class="page-sub" id="dashDate"></div></div>
+          <div style="display:flex;gap:8px"><button class="btn btn-ghost" data-click="goTo('messages')">Message everyone</button><button class="btn btn-primary" data-click="openShift()">Add a shift</button></div>
         </div>
-
-        <div class="stats-grid">
-          <div class="stat-tile clickable" data-click="openDetailModal('active')">
-            <div class="stat-icon-wrap teal">🟢</div>
-            <div class="stat-info">
-              <div class="stat-label">Active Shifts Now</div>
-              <div class="stat-val" id="s-active">—</div>
-              <div class="stat-change up" id="s-active-sub">employees clocked in</div>
-            </div>
-            <div class="tile-arrow">›</div>
+        <div class="bento">
+          <button class="tile t-dark w5" data-click="openDetailModal('duty')">
+            <span class="t-hd">On duty now<em id="b-houses"></em></span>
+            <span class="t-num"><b id="b-duty">–</b><em id="b-duty-of"></em></span>
+            <span class="b-posts" id="b-posts"></span><em class="t-note" id="b-duty-note"></em>
+          </button>
+          <button class="tile t-coral w4" data-click="goTo('calendar')">
+            <span class="t-hd">Open in the next 24 hours</span><span class="t-num"><b id="b-open">–</b></span><span class="t-foot" id="b-open-list"></span>
+          </button>
+          <button class="tile t-lime w3" data-click="goTo('approvals')">
+            <span class="t-hd">Waiting for you</span><span class="t-num"><b id="b-wait">–</b></span><span class="t-foot" id="b-wait-list"></span>
+          </button>
+          <div class="tile w7">
+            <div class="t-hd"><div>Hours worked<em id="b-hours-sub"></em></div>
+              <div class="seg" id="b-period"><button class="on" data-click="hoursPeriod('week')">This week</button><button data-click="hoursPeriod('month')">30 days</button></div></div>
+            <div class="b-hours"><b id="b-hours">–</b><span><i class="key done"></i>Worked<i class="key now"></i>Today<i class="key plan"></i>Planned</span></div>
+            <div class="b-bars" id="b-bars"></div>
           </div>
-          <div class="stat-tile clickable" data-click="openDetailModal('completed')">
-            <div class="stat-icon-wrap blue">✅</div>
-            <div class="stat-info">
-              <div class="stat-label">Completed Today</div>
-              <div class="stat-val" id="s-done">—</div>
-              <div class="stat-change neutral" id="s-hours">— hrs total</div>
-            </div>
-            <div class="tile-arrow">›</div>
-          </div>
-          <div class="stat-tile clickable" data-click="openDetailModal('individuals')">
-            <div class="stat-icon-wrap orange">🏠</div>
-            <div class="stat-info">
-              <div class="stat-label">Active Individuals</div>
-              <div class="stat-val" id="s-res">—</div>
-              <div class="stat-change neutral">across all sites</div>
-            </div>
-            <div class="tile-arrow">›</div>
-          </div>
-          <div class="stat-tile clickable" data-click="openDetailModal('pending')">
-            <div class="stat-icon-wrap rose">⚠️</div>
-            <div class="stat-info">
-              <div class="stat-label">Pending Approvals</div>
-              <div class="stat-val" id="s-pend">—</div>
-              <div class="stat-change down" id="s-pend-sub">shifts awaiting review</div>
-            </div>
-            <div class="tile-arrow">›</div>
+          <div class="b-side w5">
+            <button class="tile t-sky" data-click="goTo('shifts')"><span class="t-hd">Next payday</span><span class="t-mid" id="b-pay">–</span><em id="b-pay-for"></em></button>
+            <button class="tile t-peach" data-click="openDetailModal('over')"><span class="t-hd">Overtime</span><span class="t-mid" id="b-over">–</span><em id="b-over-who"></em></button>
+            <div class="tile t-inc"><div><b id="b-inc">–</b><em id="b-inc-sub"></em></div><button class="btn btn-primary" id="b-inc-go" data-click="goTo('incidents')">Read</button></div>
           </div>
         </div>
-
-        <div class="grid-2" style="margin-bottom:14px">
-          <div class="card">
-            <div class="card-hd">
-              <div>
-                <div class="card-title">Hours Worked</div>
-                <div class="card-sub" id="hoursSub">Last 7 days — all staff</div>
-              </div>
-              <div class="chart-tabs">
-                <button class="chart-tab active" data-click="chartDays(7,this)">7D</button>
-                <button class="chart-tab" data-click="chartDays(30,this)">30D</button>
-              </div>
-            </div>
-            <div class="chart-wrap"><canvas id="hoursChart"></canvas></div>
-          </div>
-          <div class="card">
-            <div class="card-hd"><div><div class="card-title">Shift Breakdown</div><div class="card-sub">By type this week</div></div></div>
-            <div class="chart-wrap" style="height:180px"><canvas id="donutChart"></canvas></div>
-            <div class="donut-legend" id="donutLegend"></div>
-          </div>
-        </div>
-
-        <div class="grid-eq">
-          <div class="card">
-            <div class="card-hd">
-              <div class="card-title">Currently Clocked In</div>
-              <span class="badge badge-green" id="activeCount">0 active</span>
-            </div>
-            <div id="activeList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
-          </div>
-          <div class="card">
-            <div class="card-hd"><div class="card-title">Recent Activity</div></div>
-            <div id="activityList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
-          </div>
+        <div class="grid-eq" style="margin-top:14px">
+          <div class="card"><div class="card-hd"><div class="card-title">Clocked in</div></div><div id="activeList"></div></div>
+          <div class="card"><div class="card-hd"><div class="card-title">Recent activity</div></div><div id="activityList"></div></div>
         </div>
       </div>
 
@@ -247,15 +197,15 @@
         </div>
         <div class="req-cols">
           <div>
-            <div class="sect-hd"><div><div class="card-title">Shift swaps</div><div class="card-sub">Both coworkers agreed — you have the last word</div></div><span class="nav-badge" style="margin:0;color:var(--blue);background:rgba(79,195,247,.16)" id="cnt-swap">0</span></div>
+            <div class="sect-hd"><div><div class="card-title">Shift swaps</div><div class="card-sub">Both coworkers agreed — you have the last word</div></div><span class="nav-badge" style="margin:0" id="cnt-swap">0</span></div>
             <div id="reqSwaps"></div>
           </div>
           <div>
-            <div class="sect-hd"><div><div class="card-title">Time corrections</div><div class="card-sub">Staff who forgot to clock in or out on time</div></div><span class="nav-badge" style="margin:0;color:var(--green);background:rgba(0,230,118,.16)" id="cnt-fix">0</span></div>
+            <div class="sect-hd"><div><div class="card-title">Time corrections</div><div class="card-sub">Staff who forgot to clock in or out on time</div></div><span class="nav-badge" style="margin:0" id="cnt-fix">0</span></div>
             <div id="reqFix"></div>
           </div>
           <div>
-            <div class="sect-hd"><div><div class="card-title">Call outs</div><div class="card-sub">Open the shift or give it to someone</div></div><span class="nav-badge rose" style="margin:0" id="cnt-callout">0</span></div>
+            <div class="sect-hd"><div><div class="card-title">Call outs</div><div class="card-sub">Open the shift or give it to someone</div></div><span class="nav-badge" style="margin:0" id="cnt-callout">0</span></div>
             <div id="reqCallouts"></div>
           </div>
         </div>
@@ -322,7 +272,7 @@
       <!-- ── INDIVIDUALS ── -->
       <div id="page-individuals" class="page">
         <div class="page-hd">
-          <div><div class="page-title">Individuals</div><div class="page-sub breadcrumb">Management / <span>Individuals</span></div></div>
+          <div><div class="page-title">Individuals</div></div>
           <button class="btn btn-primary" data-click="openResident()">+ Add Individual</button>
         </div>
         <div class="card">

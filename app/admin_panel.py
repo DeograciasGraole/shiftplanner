@@ -7,10 +7,10 @@ from fastapi.staticfiles import StaticFiles
 
 FOLDER = Path(__file__).resolve().parents[1] / "admin_web"
 HEADERS = {
-    # Scripts : les nôtres, les graphiques et la carte, jamais du code écrit dans la page.
+    # Scripts : les nôtres et la carte, jamais du code écrit dans la page.
     # Les données ne partent que vers notre API ; les images de la carte viennent d'OpenStreetMap.
     "Content-Security-Policy": "default-src 'self'; "
-                               "script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/ https://unpkg.com/leaflet@1.9.4/; "
+                               "script-src 'self' https://unpkg.com/leaflet@1.9.4/; "
                                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com/leaflet@1.9.4/; "
                                "font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; "
                                "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

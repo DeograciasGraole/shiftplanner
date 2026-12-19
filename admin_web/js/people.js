@@ -28,7 +28,7 @@ function employeeRow(t) {
   const act = {
     invited: button('New code', `newCode('${t.id}',this)`), inactive: button('Restore access', `setStatus('${t.id}','active',this)`),
   }[t.status] ?? button('Block', `setStatus('${t.id}','inactive',this)`);
-  return `<tr${t.status === 'invited' ? ' style="background:rgba(255,181,71,.05)"' : ''}>
+  return `<tr${t.status === 'invited' ? ' style="background:color-mix(in srgb,var(--orange) 5%,transparent)"' : ''}>
     <td><div style="display:flex;align-items:center;gap:10px">${avEl(t.full_name)}<div><span class="primary">${esc(t.full_name)}</span><div class="who-sub">${esc(t.employee_id ?? 'No ID')}</div></div></div></td>
     <td>${esc(t.email ?? '—')}</td>
     <td><span class="badge ${cls}">${label}</span></td>
