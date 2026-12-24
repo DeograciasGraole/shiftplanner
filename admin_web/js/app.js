@@ -5,7 +5,7 @@ import { $, initials, loadGlobals, on, setBadge, state, toast } from './common.j
 import { loadApprovals, waiting } from './approvals.js';
 import { loadCalendar } from './calendar.js';
 import { loadDashboard, refreshDashboard } from './dashboard.js';
-import { loadIncidents } from './incidents.js';
+import { loadIncidents } from './docs.js';
 import { circleFrom, movePill, ringBell } from './motion.js';
 import { loadMessages, resetMessages, watchMessages } from './messages.js';
 import { loadEmployees, loadIndividuals, loadSchedules } from './people.js';
@@ -17,6 +17,10 @@ const PAGES = {
   employees: loadEmployees, individuals: loadIndividuals, shifts: loadTimesheets, schedules: loadSchedules, sites: loadSites,
 };
 let seen = null; // demandes déjà annoncées
+const REPORT_NAMES = {
+  incident: 'incident report', medication: 'medication occurrence', seizure: 'seizure report',
+  restraint: 'emergency restraint', fire_drill: 'fire drill', nursing: 'nursing intervention',
+};
 
 // ── Connexion ────────────────────────────────────────────────────────
 function showLogin(message = '') {
@@ -103,11 +107,11 @@ themeIcon();
 async function watch() {
   if (!state.me) return;
   try {
-    const [w, incidents] = await Promise.all([waiting(), get('incidents')]);
-    const fresh = incidents.filter((i) => i.status === 'submitted');
+    const [w, incidents, reports] = await Promise.all([waiting(), get('incidents'), get('reports')]);
+    const fresh = [...incidents.map((i) => ({ ...i, kind: 'incident' })), ...reports].filter((i) => i.status === 'submitted');
     setBadge('apprBadge', w.count);
     setBadge('incBadge', fresh.length);
-    const alerts = new Map([...w.alerts, ...fresh.map((i) => [i.id, `New incident report at ${i.site_name} — see Incidents`])]);
+    const alerts = new Map([...w.alerts, ...fresh.map((i) => [i.id, `New ${REPORT_NAMES[i.kind]} at ${i.site_name} — see Documentation`])]);
     $('notifDot').style.display = alerts.size ? 'block' : 'none';
     if (seen && [...alerts.keys()].some((id) => !seen.has(id))) ringBell();
     for (const [id, text] of alerts) {

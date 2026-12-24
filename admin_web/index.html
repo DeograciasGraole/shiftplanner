@@ -59,8 +59,8 @@
         <span class="nav-badge" id="apprBadge" style="display:none">0</span>
       </button>
       <button class="nav-item" data-click="nav('incidents',this)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        Incidents
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        Documentation
         <span class="nav-badge" id="incBadge" style="display:none">0</span>
       </button>
       <button class="nav-item" data-click="nav('messages',this)">
@@ -212,19 +212,17 @@
         </div>
       </div>
 
-      <!-- ── INCIDENTS ── -->
+      <!-- ── DOCUMENTATION : rapports de l'app et formulaires du bureau ── -->
       <div id="page-incidents" class="page">
         <div class="page-hd">
-          <div><div class="page-title">Incidents</div><div class="page-sub">Reports sent from the app by DSP staff</div></div>
-          <div style="display:flex;gap:10px;align-items:center">
-            <div class="pill-row" id="incFilters"></div>
-            <select class="form-select" style="width:170px" id="incSite" data-change="renderIncidents()"><option value="">All houses</option></select>
-          </div>
+          <div><div class="page-title">Documentation</div><div class="page-sub">Reports sent from the app, and forms the office fills</div></div>
         </div>
-        <div class="inc-cols">
-          <div class="card inc-list" id="incList"><div class="loading"><div class="spinner"></div>Loading…</div></div>
-          <div class="card inc-detail" id="incDetail"><div class="empty"><div class="empty-text">Select an incident</div></div></div>
-        </div>
+        <div class="bento" id="docBento"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+        <div class="doc-shade" id="docShade" data-click="closeDocPanel()"></div>
+        <aside class="doc-panel" id="docPanel" aria-label="Reports">
+          <div class="dr-top" id="docHead"></div>
+          <div class="dr-body" id="docBody"></div>
+        </aside>
       </div>
 
       <!-- ── MESSAGES (mêmes conversations que l'app) ── -->
