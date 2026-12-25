@@ -33,6 +33,12 @@ class ClockOut(BaseModel):
     adjustment: DepartureAdjustment | None = None
 
 
+# Note du jour d'un shift arrêté automatiquement, et l'heure de départ réelle si elle est différente
+class ForgottenNote(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+    adjustment: DepartureAdjustment | None = None
+
+
 class CorrectionDecision(BaseModel):
     approve: bool
     note: str | None = Field(default=None, max_length=300)
@@ -76,6 +82,7 @@ class ShiftResponse(BaseModel):
     out_adjust_reason: str | None
     out_adjust_status: str | None
     adjust_manager_note: str | None
+    auto_stopped: bool = False
     model_config = ConfigDict(from_attributes=True)
 
 

@@ -9,9 +9,10 @@ from app.core.database import get_db
 from app.core.security import CurrentUser, require_role
 from app.models.user import User
 from app.schema.shift import (
-    ClockIn, ClockOut, CorrectionDecision, CorrectionResponse, HoursApproval, HoursApprovalResult, MissedClockIn,
-    ShiftResponse, ShiftTimes,
+    ClockIn, ClockOut, CorrectionDecision, CorrectionResponse, ForgottenNote, HoursApproval, HoursApprovalResult,
+    MissedClockIn, ShiftResponse, ShiftTimes,
 )
+from app.services.clock_watch import add_forgotten_note, waiting_notes
 from app.services.shift_service import (
     active_shift, clock_in, clock_out, decide_correction, decide_hours, missed_clock_ins, my_shifts, pending_corrections,
     set_shift_times, site_shifts,
@@ -23,6 +24,17 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 
 
 # Arrivée : l'heure est celle du serveur, la position doit être à la maison
+# Shifts arrêtés automatiquement (clock out oublié) qui attendent ma note
+@router.get("/shifts/forgotten", response_model=list[ShiftResponse])
+async def forgotten_endpoint(db: Db, current_user: CurrentUser):
+    return await waiting_notes(db, current_user)
+
+
+@router.post("/shifts/{shift_id}/forgotten-note", response_model=ShiftResponse)
+async def forgotten_note_endpoint(shift_id: UUID, data: ForgottenNote, db: Db, current_user: CurrentUser):
+    return await add_forgotten_note(db, shift_id, data, current_user)
+
+
 @router.post("/shifts/clock-in", response_model=ShiftResponse, status_code=status.HTTP_201_CREATED)
 async def clock_in_endpoint(data: ClockIn, db: Db, current_user: CurrentUser):
     return await clock_in(db, data, current_user)

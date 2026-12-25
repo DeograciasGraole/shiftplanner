@@ -36,6 +36,7 @@ function issue(s) {
   if (s.status === 'active' && elapsed(s.clock_in_at) > MAX_HOURS) return ['Over 24h — set the clock-out', 'var(--rose)'];
   if (s.adjust_status === 'pending') return [`Asked to start at ${time(s.requested_clock_in_at)}`, 'var(--orange)'];
   if (s.out_adjust_status === 'pending') return [`Asked to end at ${time(s.requested_clock_out_at)}`, 'var(--orange)'];
+  if (s.auto_stopped) return [s.note ? 'Stopped automatically' : 'Stopped automatically — note missing', 'var(--rose)'];
   return null;
 }
 function status(s) {

@@ -1,13 +1,27 @@
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from app.routers.v1 import auth, call_outs, chats, devices, employee, incidents, pay, reports, schedules, shifts, swaps, sites, team
 from app.admin_panel import mount_admin_panel
 
 import asyncio
 
+from app.services.clock_watch import watch_forever
 from app.services.sms_service import send_activation_sms
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Surveille les clock out oubliés tant que l'API tourne (CLOCK_WATCH=off pour la couper)
+    task = None if os.environ.get("CLOCK_WATCH", "on") == "off" else asyncio.create_task(watch_forever())
+    yield
+    if task:
+        task.cancel()
+
 # from fastapi.exceptions import RequestValidationError
 # from starlette.exceptions import HTTPException as StarletteHTTPException
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 app.include_router(auth.router, prefix="/api/v1", tags=["auth"])
 app.include_router(employee.router, prefix="/api/v1", tags=["employee"])
 app.include_router(sites.router, prefix="/api/v1", tags=["sites"])

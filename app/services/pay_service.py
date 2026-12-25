@@ -97,6 +97,7 @@ def _build_period(user: User, day: date | None, rows: list[tuple[Shift, str]], s
             id=shift.id, site_name=site_name, clock_in_at=shift.clock_in_at, clock_out_at=shift.clock_out_at,
             hours=shift.hours_worked, overtime=overtime,
             correction_pending="pending" in (shift.adjust_status, shift.out_adjust_status),
+            auto_stopped=shift.auto_stopped,
         ))
 
     regular = sum((w.regular for w in weeks), ZERO)

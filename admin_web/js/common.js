@@ -152,7 +152,7 @@ export function shiftType(s) {
 export function fixText(s) {
   return [
     s.adjust_status === 'pending' && `Arrived ${time(s.requested_clock_in_at)}, clocked in ${time(s.clock_in_at)} — “${s.adjust_reason}”${s.adjust_coworker ? ` (${s.adjust_coworker} was there)` : ''}`,
-    s.out_adjust_status === 'pending' && `Left ${time(s.requested_clock_out_at)}, clocked out ${time(s.clock_out_at)} — “${s.out_adjust_reason}”`,
+    s.out_adjust_status === 'pending' && `Left ${time(s.requested_clock_out_at)}, ${s.auto_stopped ? 'stopped automatically at' : 'clocked out'} ${time(s.clock_out_at)} — “${s.out_adjust_reason}”`,
   ].filter(Boolean);
 }
 /** Répond à une correction d'heure ; rend faux si le manager annule. */

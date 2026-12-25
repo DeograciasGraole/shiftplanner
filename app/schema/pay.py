@@ -29,6 +29,7 @@ class PayShift(BaseModel):
     overtime: Decimal
     # Une correction d'heure attend la réponse du manager : le total peut encore changer
     correction_pending: bool
+    auto_stopped: bool = False
 
 
 # Estimation de la paie ; absente si le manager n'a pas encore donné le taux horaire
