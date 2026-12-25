@@ -105,3 +105,14 @@ export async function expand(tile, panel, open = true) {
   if (open) setTimeout(() => ghost.remove(), 140);
   else ghost.remove();
 }
+
+/** Des éléments montent et apparaissent l'un après l'autre. */
+export function rise(els, gap = 45, distance = 14) {
+  if (still()) return;
+  [...els].forEach((el, i) => play(el, { opacity: [0, 1], transform: [`translateY(${distance}px)`, 'none'] }, 420, { delay: i * gap }));
+}
+
+/** Le contenu glisse depuis un côté (1 : depuis la droite, -1 : depuis la gauche). */
+export function slideIn(el, way = 1) {
+  if (!still()) play(el, { opacity: [0, 1], transform: [`translateX(${way * 28}px)`, 'none'] }, 300);
+}

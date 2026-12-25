@@ -2,6 +2,7 @@
 // une carte de couleur par type ; un clic ouvre le panneau avec la liste puis le rapport.
 import { addDays, api, day, get, isoDay, shortDay, time, today } from './api.js';
 import { $, chip, empty, esc, on, ROLES, run, setBadge, state, toast } from './common.js';
+import { bump, countTo, expand, rise, slideIn, still } from './motion.js';
 
 const TYPES = [
   { k: 'incident', label: 'Incident reports', one: 'Incident report', cls: 't-coral', w: 'w4' },
@@ -25,6 +26,8 @@ const CSNI = 'https://csni.org/statewide-forms';
 
 let items = []; // incidents et rapports ensemble, chacun avec son type dans `kind`
 let drawer = null; // { kind, filter, id }
+let fromTile = null; // la carte d'où vient le panneau
+const shown = {}; // derniers nombres affichés, pour compter depuis eux
 
 const isOpen = (i) => i.status !== 'closed';
 const ms = (v) => new Date(v).getTime();
@@ -72,10 +75,10 @@ function lateDrills() {
 export async function loadIncidents() {
   const [incidents, reports] = await Promise.all([get('incidents'), get('reports')]);
   items = [...incidents.map((i) => ({ ...i, kind: 'incident' })), ...reports].sort((a, b) => ms(b.created_at) - ms(a.created_at));
-  render();
+  render(true);
 }
 
-function render() {
+function render(enter = false) {
   setBadge('incBadge', items.filter((i) => i.status === 'submitted').length);
   const late = lateDrills();
   const open = items.filter(isOpen);
@@ -118,15 +121,15 @@ function render() {
     } else {
       foot = o[0] ? `Latest: ${esc(o[0].site_name)}` : 'All read';
     }
-    return `<button class="tile ${t.cls} ${t.w}" data-click="openKind('${t.k}')">
+    return `<button class="tile ${t.cls} ${t.w}" data-click="openKind('${t.k}',this)">
       <span class="t-hd">${t.label}${fresh ? `<span class="t-chip">${fresh} new</span>` : ''}</span>
-      <span class="t-num"><b>${num}</b>${em ? `<em>${em}</em>` : ''}</span>
+      <span class="t-num"><b data-n="${num}" data-k="${t.k}">${num}</b>${em ? `<em>${em}</em>` : ''}</span>
       <span class="t-foot">${foot}</span></button>`;
   });
   $('docBento').innerHTML = `
     <div class="tile t-dark w5">
       <span class="t-hd">Waiting for you<span class="t-chip">${waiting ? 'To do' : 'All clear'}</span></span>
-      <span class="t-num"><b>${waiting}</b><em>${waiting === 1 ? 'thing to review' : 'things to review'}</em></span>
+      <span class="t-num"><b data-n="${waiting}" data-k="waiting">${waiting}</b><em>${waiting === 1 ? 'thing to review' : 'things to review'}</em></span>
       <div class="doc-alerts">${alerts.slice(0, 3).map(alertRow).join('') || '<span class="t-foot">Nothing waiting. Every report is closed.</span>'}</div>
     </div>
     ${tiles.join('')}
@@ -135,23 +138,49 @@ function render() {
         <a class="btn btn-ghost" href="${CSNI}" target="_blank" rel="noopener noreferrer">CSNI forms ↗</a></span>
       <div class="doc-forms">${OFFICE.map((f) => `<a class="doc-form" href="${CSNI}" target="_blank" rel="noopener noreferrer"><b>${f}</b><small>Blank form on csni.org</small></a>`).join('')}</div>
     </div>`;
+  // Les nombres comptent depuis la dernière valeur vue ; à l'arrivée, les cartes montent une à une
+  for (const b of $('docBento').querySelectorAll('[data-n]')) {
+    countTo(b, Number(b.dataset.n), enter ? 0 : shown[b.dataset.k] ?? 0);
+    shown[b.dataset.k] = Number(b.dataset.n);
+  }
+  if (enter) {
+    rise($('docBento').children, 55, 18);
+    rise($('docBento').querySelectorAll('.doc-alert'), 70, 8);
+  }
   if (drawer) drawPanel();
 }
 
 // ── Le panneau ──────────────────────────────────────────────────────
-on.openKind = (kind) => {
+on.openKind = (kind, tile) => {
   drawer = { kind, filter: 'open', id: null };
   drawPanel();
-  showPanel(true);
+  fromTile = tile ?? null;
+  showPanel(true, fromTile);
 };
 on.openReport = (kind, id) => {
-  drawer = { kind, filter: 'all', id };
-  drawPanel();
-  showPanel(true);
+  const inside = drawer?.kind === kind && $('docPanel').classList.contains('on');
+  drawer = { kind, filter: inside ? drawer.filter : 'all', id };
+  drawPanel(inside ? 1 : 0);
+  if (!inside) showPanel(true);
 };
-on.closeDocPanel = () => {
-  showPanel(false);
+on.closeDocPanel = async () => {
+  const tile = fromTile?.isConnected ? fromTile : null;
+  fromTile = null;
   drawer = null;
+  if (tile && !still()) {
+    // La carte reprend sa place : le panneau rentre dans la carte d'où il venait
+    const panel = $('docPanel');
+    panel.style.transition = 'none';
+    $('docShade').classList.remove('on');
+    const back = expand(tile, panel, false);
+    panel.style.visibility = 'hidden';
+    await back;
+    panel.classList.remove('on', 'wide');
+    panel.style.visibility = '';
+    requestAnimationFrame(() => (panel.style.transition = ''));
+    return;
+  }
+  showPanel(false);
 };
 on.docFilter = (f) => {
   drawer.filter = f;
@@ -159,15 +188,26 @@ on.docFilter = (f) => {
 };
 on.docBack = () => {
   drawer.id = null;
-  drawPanel();
+  drawPanel(-1);
 };
-function showPanel(open) {
+function showPanel(open, tile = null) {
+  const panel = $('docPanel');
   $('docShade').classList.toggle('on', open);
-  $('docPanel').classList.toggle('on', open);
+  if (open && tile && !still()) {
+    // La carte grandit jusqu'au panneau, qui se pose sans glisser
+    panel.style.transition = 'none';
+    panel.classList.add('on');
+    expand(tile, panel);
+    requestAnimationFrame(() => requestAnimationFrame(() => (panel.style.transition = '')));
+    return;
+  }
+  panel.classList.toggle('on', open);
+  if (!open) panel.classList.remove('wide');
 }
 document.addEventListener('keydown', (e) => e.key === 'Escape' && drawer && on.closeDocPanel());
 
-function drawPanel() {
+// way : 1 = on entre dans un rapport, -1 = retour à la liste, 0 = simple mise à jour
+function drawPanel(way = 0) {
   const t = TYPE[drawer.kind];
   const mine = items.filter((i) => i.kind === t.k);
   const item = drawer.id && items.find((i) => i.id === drawer.id);
@@ -182,6 +222,8 @@ function drawPanel() {
     <p>${item ? `${esc(day(item.occurred_at))}, ${esc(time(item.occurred_at))}` : t.k === 'incident' ? 'Sent by staff from the app' : t.k === 'fire_drill' ? 'One drill a month in each house' : 'Sent by staff from the app, reviewed here'}</p>`;
   if (item) {
     $('docBody').innerHTML = item.kind === 'incident' ? incidentHtml(item) : reportHtml(item);
+    if (way) slideIn($('docBody'), way);
+    keep = false;
     return;
   }
   const rows = mine.filter((i) => (drawer.filter === 'all' ? true : drawer.filter === 'open' ? isOpen(i) : !isOpen(i)));
@@ -195,7 +237,11 @@ function drawPanel() {
     <span><b>${esc(`${who(i)} · ${summary(i)}`)}</b><small>${esc(when(i.occurred_at))} · by ${esc(i.reporter_name)}</small></span>
     <span class="r"><span class="st ${STATUS[i.status][1]}">${STATUS[i.status][0]}</span></span></button>`).join('');
   $('docBody').innerHTML = `<div class="seg2">${seg}</div><div class="dr-list">${lateRows}${list || (lateRows ? '' : empty(drawer.filter === 'open' ? 'Nothing to review' : 'No reports here', '✓'))}</div>`;
+  if (way < 0) slideIn($('docBody'), -1);
+  if (way >= 0 && !keep) rise($('docBody').querySelectorAll('.rep'), 40, 10);
+  keep = false;
 }
+let keep = false; // après une action, la liste se redessine sans rejouer l'entrée
 
 // ── Un rapport ──────────────────────────────────────────────────────
 const yes = (v) => (v === true ? 'Yes' : v === false ? 'No' : '—');
@@ -323,7 +369,10 @@ async function save(btn, kind, id, method, path, body, done) {
   if (kind === 'incident') saved = { ...saved, kind: 'incident' };
   items = items.map((i) => (i.id === id ? saved : i));
   toast(done);
+  keep = true;
   render();
+  const badge = document.querySelector('#docBody .inc-hd .chip');
+  if (badge && path === 'status') bump(badge);
 }
 on.printPage = () => window.print();
 on.setDocStatus = (kind, id, status, btn) => save(btn, kind, id, 'POST', 'status', { status }, `${TYPE[kind].one} ${STATUS[status][0].toLowerCase()}`);

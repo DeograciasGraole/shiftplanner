@@ -490,6 +490,10 @@ tr.ot td{background:color-mix(in srgb,var(--orange) 6%,transparent)}
 .doc-alert small{display:block;opacity:.7;font-size:12.5px}
 .doc-alert .dot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex-shrink:0;background:var(--coral)}
 .doc-alert .dot.y{background:#FFD66B}
+.doc-alert .dot:not(.y){animation:doc-ping 1.8s ease-out infinite}
+@keyframes doc-ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--coral) 70%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+#docBento button.tile{transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s}
+#docBento button.tile:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(var(--ink-rgb),.1)}
 .doc-forms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
 .doc-form{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border-radius:16px;border:1px solid var(--border);background:var(--bg);color:var(--text);text-decoration:none}
 .doc-form:hover{border-color:var(--text3)}
