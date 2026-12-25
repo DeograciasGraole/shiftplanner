@@ -544,3 +544,12 @@ button.rep:hover{background:var(--bg3)}
 }
 
 @media(max-width:1100px){.stats-grid{grid-template-columns:repeat(2,1fr)}.grid-eq,.appr-cols,.inc-cols,.inc-body{grid-template-columns:1fr}.meta-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* ── Benefits ── */
+#benBento .ben-tile{min-height:150px;transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s;cursor:pointer}
+#benBento .ben-tile:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(var(--ink-rgb),.1)}
+#benBento .ben-hidden{opacity:.55}
+#benBento .tile:not([class*="t-"]){border:1px solid var(--border)}
+.ben-check{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0 6px}
+.ben-del{color:var(--rose);margin-right:auto}
+@media(max-width:1100px){#benBento>.w3{grid-column:span 6}}

@@ -5,6 +5,7 @@ import { $, initials, loadGlobals, on, setBadge, state, toast } from './common.j
 import { loadApprovals, waiting } from './approvals.js';
 import { loadCalendar } from './calendar.js';
 import { loadDashboard, refreshDashboard } from './dashboard.js';
+import { loadBenefits } from './benefits.js';
 import { loadIncidents } from './docs.js';
 import { circleFrom, movePill, ringBell } from './motion.js';
 import { loadMessages, resetMessages, watchMessages } from './messages.js';
@@ -15,6 +16,7 @@ import { loadTimesheets } from './timesheets.js';
 const PAGES = {
   dashboard: loadDashboard, calendar: loadCalendar, approvals: loadApprovals, incidents: loadIncidents, messages: loadMessages,
   employees: loadEmployees, individuals: loadIndividuals, shifts: loadTimesheets, schedules: loadSchedules, sites: loadSites,
+  benefits: loadBenefits,
 };
 let seen = null; // demandes déjà annoncées
 const REPORT_NAMES = {

@@ -2,7 +2,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from app.routers.v1 import auth, call_outs, chats, devices, employee, incidents, pay, reports, schedules, shifts, swaps, sites, team
+from app.routers.v1 import auth, benefits, call_outs, chats, devices, employee, incidents, pay, reports, schedules, shifts, swaps, sites, team
 from app.admin_panel import mount_admin_panel
 
 import asyncio
@@ -33,6 +33,7 @@ app.include_router(chats.router, prefix="/api/v1", tags=["chats"])
 app.include_router(devices.router, prefix="/api/v1", tags=["devices"])
 app.include_router(incidents.router, prefix="/api/v1", tags=["incidents"])
 app.include_router(reports.router, prefix="/api/v1", tags=["reports"])
+app.include_router(benefits.router, prefix="/api/v1", tags=["benefits"])
 app.include_router(pay.router, prefix="/api/v1", tags=["pay"])
 app.include_router(team.router, prefix="/api/v1", tags=["team"])
 mount_admin_panel(app)
